@@ -8,6 +8,7 @@ from PIL import Image
 STYLE = ('stylized low-poly pastel game asset, simple clean chunky shapes, smooth rounded edges, soft flat colors, '
          '{view}, centered, full object visible, plain white background, no shadow, no text')
 VIEWS = {
+    'front': 'strict front view, camera level with the object and facing it head on, symmetric framing',
     'quarter': 'three-quarter view',
     'side': '3D rendered toy model with soft studio lighting and visible volume, strict side profile facing right, camera level with the body, all legs visible and apart',
 }
