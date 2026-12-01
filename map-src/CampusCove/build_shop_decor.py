@@ -240,6 +240,20 @@ def yoga_mat_rolls():
     return [L.cyl(coll, f"Mat{i}", -0.5 + i * 0.25, 0.0, 0.0, 0.1, 0.6 + 0.05 * (i % 2), blue if i % 2 else red, seg=8) for i in range(5)]
 
 
+def swimsuit_stand():
+    m = sport_mats()
+    suit = L.make_mat("DC_SportSwimsuit", "#1d3f8f", 0.6, "noise", 0.02)
+    stripe = L.make_mat("DC_SportSwimsuitStripe", "#e0534f", 0.6, "noise", 0.02)
+    return [
+        L.box(coll, "Base", 0.0, 0.0, 0.0, 0.42, 0.3, 0.03, m["black"], bevel=0.01),
+        L.box(coll, "Easel", 0.0, 0.06, 0.03, 0.36, 0.02, 0.32, m["chrome"]),
+        L.box(coll, "SuitFolded", 0.0, -0.03, 0.03, 0.3, 0.16, 0.05, suit, bevel=0.015),
+        L.box(coll, "SuitStripe", 0.0, -0.03, 0.08, 0.3, 0.04, 0.005, stripe),
+        L.box(coll, "SuitShown", 0.0, 0.04, 0.12, 0.26, 0.015, 0.2, suit, bevel=0.01),
+        L.box(coll, "SuitShownStripe", 0.0, 0.03, 0.2, 0.26, 0.004, 0.035, stripe),
+    ]
+
+
 def treadmill():
     m = sport_mats()
     return [
@@ -263,16 +277,9 @@ def basketball_hoop():
     ]
 
 
-def mannequin_podium(radius, seg, edge, tag_posts):
+def mannequin_podium(radius, seg, edge):
     m = sport_mats()
-    parts = [L.cyl(coll, "Platform", 0.0, 0.0, 0.0, radius, 0.14, m["white"], seg=seg), L.cyl(coll, "Edge", 0.0, 0.0, 0.14, radius, 0.02, m[edge], seg=seg)]
-    parts += [L.cyl(coll, f"TagPost{i}", x, z, 0.14, 0.02, 0.18, m["chrome"], seg=6) for i, (x, z) in enumerate(tag_posts)]
-    return parts
-
-
-def wide_podium_tag_posts():
-    angles = [math.radians(-40 + i * 26.7) for i in range(4)]
-    return [(1.7 * math.sin(a), 0.35 + 0.5 * math.cos(a)) for a in angles]
+    return [L.cyl(coll, "Platform", 0.0, 0.0, 0.0, radius, 0.14, m["white"], seg=seg), L.cyl(coll, "Edge", 0.0, 0.0, 0.14, radius, 0.02, m[edge], seg=seg)]
 
 
 def shoe_wall_shelf(length=6.4):
@@ -678,9 +685,10 @@ DECOR = {
     "folded_clothes_table": lambda: folded_clothes_table(3.0, 1.2, sport_mats()["black"], SPORT_STACKS),
     "dumbbell_rack": dumbbell_rack,
     "yoga_mat_rolls": yoga_mat_rolls,
+    "swimsuit_stand": swimsuit_stand,
     "treadmill": treadmill,
     "basketball_hoop": basketball_hoop,
-    "mannequin_podium": lambda: mannequin_podium(1.8, 24, "yellow", ((-0.8, 0.55), (0.8, 0.55))),
+    "mannequin_podium": lambda: mannequin_podium(1.8, 24, "yellow"),
     "knick_shelf": knick_shelf,
     "wood_display_table": lambda: wood_display_table(2.6),
     "wood_display_table_small": lambda: wood_display_table(1.2),
@@ -693,7 +701,7 @@ DECOR = {
     "white_clothes_table_long": lambda: folded_clothes_table(4.0, 1.6, sport_mats()["white"], NORTHLINE_STACKS),
     "round_clothes_rail": round_clothes_rail,
     "display_cube_stacks": display_cube_stacks,
-    "mannequin_podium_wide": lambda: mannequin_podium(2.5, 32, "chrome", wide_podium_tag_posts()),
+    "mannequin_podium_wide": lambda: mannequin_podium(2.5, 32, "chrome"),
     "produce_table": produce_table,
     "produce_table_citrus": lambda: produce_table(("#f28c28", "#f6d04d")),
     "produce_table_greens": lambda: produce_table(("#79b765", "#a9c99a")),

@@ -27,6 +27,13 @@ Use the `blender-asset` skill. Every new or rebuilt 3D asset is assembled from r
   - The validated plan is saved in `design-plans/<asset>.md` (like `shelf-slots.md`) in the same change as the asset, so a later rebuild starts from it instead of asking again.
   - The questions happen in the main session before any work is handed to an agent, since agents cannot ask the user.
 
+## Smooth textures on `make model` assets
+
+- Every model that comes from `make model` is built with the palette projection (`L.import_ai_model(..., palette=N)` in its build script, N = 4 to 8 colours; the silhouette `mask.png` comes from `ai_mask.py`), never with the raw concept image. The raw projection keeps the painted shading, noise, gradients and baked highlights of the picture, which reads as dirty patches in game and breaks the flat, soft look of the rest of the town.
+- After a build, render the pieces and look at them before installing: flat colour areas, no blotches, no fake depth painted on the surface. If a piece still shows depth or noise, lower N, or rework the colours, instead of shipping it.
+- Colour follows the material: metal pieces stay neutral grey (saturation 0.6, no tint), non-metal pieces (wood, plastic, paper, fabric) get a real colour, and the palette is lightened (`brightness`) when the concept image is dark or grey. Other colours of the same shape are variants, never separate models: one model with a named material, its `parts.json` and mask (`texture_parts.py model <decor folder> Box,Ribbon`), and one entry per colour in `variants.json` (`items.<key>.<variant>.<material>.parts` or `.color`). A zone item picks one with `"variant": "coral"` (the game recolours a copy of the material, see `createPropObject`; a unit test checks that every variant a zone names exists).
+- Anything with thin parts (chains, wire, rails) is built in pieces: the thin part from a builder, the body from `make model`, since the mesh reduction can loop forever on them. A `make model` clean-up that runs more than a few minutes is stuck: kill it and rebuild the piece in parts.
+
 ## `make model` anti-patterns
 
 The texture is the concept image (`ref.png`) projected flat along one axis, and Hunyuan only rebuilds the shape. So a model is only as good as its concept image. Look at every `ref.png` before the 3D step and regenerate with another `SEED=` when one of these shows:
@@ -38,5 +45,7 @@ The texture is the concept image (`ref.png`) projected flat along one axis, and 
 - Flat 2D illustration: Hunyuan needs shading to read the volume; the `side` view asks for a 3D render.
 - Rim light, outlines and white highlights along the silhouette: they get stretched over the faces seen side-on. Animals project a posterized image (`palette=<colours>` in `project_ref_image`: the rembg silhouette `mask.png`, edge pixels replaced by the interior, each pixel snapped to a small k-means palette), so a stretched face only repeats a body colour.
 - Too few triangles or the turbo shape model: decimating an animal to about 1200 triangles gives visible facets and breaks the colour patches. Animals are made with `SHAPE=hunyuan3d-dit-v2-0 STEPS=30 OCTREE=384` and 3000 to 6000 triangles.
+
+- Hard skin weights: an animal is never skinned with one-hot weights per region or "nearest leg inside a radius": the cut at the top of the leg folds the thigh into shards. Skin it with `lib_skin.skin_mesh` (long edges split, weld, bone regions, contacts between limbs handed to the body, gaussian spread along the surface limited to related bones, 4 influences). It refuses a joint that would tear or two limbs that would move as one, and `make animal-skin-test` covers a worm, fish, bird, tiger, octopus and every shipped animal. Details in `docs/animation/playbook.md` §1.2.
 
 For animals, `make model ... VIEW=side CHECK=quadruped` (or `CHECK=biped`) also checks the concept image automatically (one subject, wider than tall, the right number of legs on the ground) and stops before the 3D step when it fails; `make model-checked` retries with the next seeds. After the 3D step `build_barnyard.py` refuses a body that is not lengthwise along the view. Clip rules (hock and bird ankle fold point-backward, the foot goes forward) are in `docs/animation/playbook.md`.

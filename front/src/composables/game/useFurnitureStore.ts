@@ -25,8 +25,6 @@ export interface StoreTarget {
   /** How many are in the cart from this store (stores with a counter); a click adds one more. */
   inCart: number
   owned: boolean
-  /** World position of the prompt, just above the model. */
-  promptPosition: [number, number, number]
 }
 
 export interface FurnitureStoreDeps {
@@ -69,7 +67,6 @@ const AIM_INTERVAL = 0.08
 /** A hit this close before an item's middle still counts as the item (its own shelf, the copy next to it). */
 const SEE_THROUGH_SLACK = 0.15
 const COUNTER_REACH = 2.2
-const PROMPT_LIFT = 0.18
 const HIGHLIGHT = new THREE.Color(0x3a3a2a)
 const INSTANCE_HIGHLIGHT = new THREE.Color(1.6, 1.6, 1.35)
 const INSTANCE_PLAIN = new THREE.Color(1, 1, 1)
@@ -78,7 +75,6 @@ interface DisplayRuntime {
   display: StoreDisplay
   /** Look-at point (middle of the model), world space. */
   center: THREE.Vector3
-  promptPosition: [number, number, number]
   /** The display's own material copies (shared by its stacked copies), lit up while it is aimed at. */
   materials: THREE.MeshStandardMaterial[]
   instances: Array<{ mesh: THREE.InstancedMesh; id: number }>
@@ -124,9 +120,8 @@ function ownMaterials(model: THREE.Object3D): THREE.MeshStandardMaterial[] {
 /**
  * A store selling from display spots: puts every model of the store layout on its spot (decor pieces at Cove Home
  * and the mall's furniture stores, foods at GreenCart and Candy Cloud), and tracks which item the player is
- * looking at so a click buys it (Cove Home) or adds one to the cart (stores with a counter). Cove Home draws an
- * IKEA-style price tag next to each piece; the mall stores show the model alone, its name and price come up in the
- * item card while it is aimed at.
+ * looking at so a click buys it (Cove Home) or puts it in the basket (stores with a counter). Its name, type and
+ * price come up in the item card while it is aimed at.
  */
 export function useFurnitureStore(deps: FurnitureStoreDeps) {
   const loader = createGltfLoader()
@@ -176,7 +171,7 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
       catalogByCode.value = new Map(items.map((item) => [item.code, withStorePrice(item)]))
       if (cosmetics) ownedCosmetics.value = new Set(cosmetics.items.map((row) => row.item.item_def_id))
     } catch (error) {
-      console.warn('[store] catalogue failed to load, tags show no prices', error)
+      console.warn('[store] catalogue failed to load, items show no prices', error)
     }
   }
 
@@ -218,13 +213,12 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
 
   /**
    * Called when the store interior is in the scene. The interior group is cached and reused between visits, so
-   * the models are added once; the price tags are redrawn on every visit with the current catalogue.
+   * the models are added once; the catalogue is fetched again on every visit.
    */
   async function attach(group: THREE.Group): Promise<void> {
     const token = ++attachToken
     const [storeLayout] = await Promise.all([loadLayout(), refreshCatalog()])
-    if (token !== attachToken) return
-    if (attachedTo === group) return
+    if (token !== attachToken || attachedTo === group) return
     attachedTo = group
     runtimes.length = 0
     const displays = freshDisplayGroup(group, 'StoreDisplays')
@@ -233,8 +227,7 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
     for (const display of storeLayout.displays) {
       const [x, y, z] = display.position
       const center = new THREE.Vector3(x, y + display.size[1] / 2, z).applyMatrix4(group.matrixWorld)
-      const promptPosition = new THREE.Vector3(x, y + display.size[1] + PROMPT_LIFT, z).applyMatrix4(group.matrixWorld).toArray()
-      runtimes.push({ display, center, promptPosition, materials: [], instances: [] })
+      runtimes.push({ display, center, materials: [], instances: [] })
     }
     await Promise.all(runtimes.map((rt, i) => placeModel(displays, rt, i)))
   }
@@ -265,7 +258,6 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
       coins: coinsPrice(item),
       inCart: item ? cart.quantityOf(store.key, item.shop_catalog_item_id) : 0,
       owned: item ? ownedCosmetics.value.has(item.item_def_id) : false,
-      promptPosition: next.promptPosition,
     }
   }
 

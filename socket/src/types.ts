@@ -1,6 +1,9 @@
 // Shared shapes of the realtime server. Room helpers take a GameRoom (not CityRoom) so tests can pass fakes.
+import type { AdminPowers } from './adminPowers.ts'
 import type { DrinkFastSim } from './drinkFastSim.ts'
 import type { PubQuiz } from './pubQuiz.ts'
+import type { SportsPassPrices } from './sports/pass.ts'
+import type { SportsRoomState } from './sports/venues.ts'
 
 export interface Vec3 {
   x: number
@@ -77,6 +80,8 @@ export interface Player extends Vec3 {
   tradeId: string | null
   lastTradeRequestAt: number
   lastAdminActionAt: number
+  /** Toggles an admin turned on for this player (src/adminPowers.ts); absent means none. Not saved. */
+  adminPowers?: AdminPowers
   seatId: string | null
   intoxication: number
   pubSecretUntil: number
@@ -121,6 +126,15 @@ export interface Player extends Vec3 {
   cuffedBy: Cuffs | null
   pickpocket: PickpocketGame | null
   lastPickpocketAt: number
+  sportsPassUntil: number | null
+  sportsPassPrices: SportsPassPrices | null
+  sportsPassPending: boolean
+  lastSportsPassAt: number
+  sportsLoans: Map<string, string>
+  sportsPending: boolean
+  sportsWear: Partial<Record<WearSlot, { model: string, hex: string }>>
+  lastSportsAt: number
+  sportsDownUntil: number
 }
 
 export type JailKind = 'npc' | 'officer'
@@ -302,6 +316,8 @@ export type ClientPayload = { readonly [key: string]: unknown } | null | undefin
 export interface GameClient {
   sessionId: string
   send(type: string, payload?: unknown): void
+  /** Closes the connection (Colyseus Client.leave); only an admin kick uses it. */
+  leave?(code?: number, reason?: string): void
 }
 
 export interface CashBag {
@@ -344,6 +360,7 @@ export interface GameRoom {
   clinicBeds: Map<string, ClinicBedOccupant>
   seats: Map<string, string>
   pub: PubState
+  sports: SportsRoomState
   clients: readonly GameClient[]
   clock: { setTimeout(handler: () => void, ms: number): unknown }
   forEachClient(callback: (client: GameClient) => void, exceptClient?: GameClient): void

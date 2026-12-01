@@ -25,7 +25,7 @@ export type SkinKey =
 export type HouseKey =
   | 'house_01' | 'house_02' | 'house_03' | 'house_04' | 'house_05'
   | 'house_06' | 'house_07' | 'house_08' | 'house_09' | 'house_10'
-  | 'cove_villa_a02' | 'cove_villa_a01' | 'cove_villa_a03' | 'cove_villa_a04' | 'cove_home_b01'
+  | 'cove_villa_a02' | 'cove_villa_a01' | 'cove_villa_a03' | 'cove_villa_a04' | 'cove_home_b01' | 'cove_home_b02' | 'cove_home_b03' | 'cove_home_b04' | 'cove_home_b05'
 
 export interface SkinAsset {
   key: SkinKey
@@ -113,6 +113,10 @@ const HOUSES: readonly HouseAsset[] = [
   house('cove_villa_a03', 'Harbor Shingle House'),
   house('cove_villa_a04', 'Skyline Residence'),
   house('cove_home_b01', 'Tidewater House'),
+  house('cove_home_b02', 'Maison Lavande'),
+  house('cove_home_b03', 'Nantucket Cape'),
+  house('cove_home_b04', 'Oak Park Prairie'),
+  house('cove_home_b05', 'Ashbury Tudor'),
 ]
 
 /**
@@ -120,8 +124,8 @@ const HOUSES: readonly HouseAsset[] = [
  * Built by map-src/CampusCove/build_work_*.py → public/assets/work/<key>/ (see docs/ASSETS_STYLE_GUIDE.md §7).
  * `interior.layout.json` lists the stations (`station_<job>_NN`) that the job gameplay attaches to.
  */
-export type WorkKey = 'tech_hub' | 'boutique' | 'cafe' | 'clinic' | 'pub' | 'storage' | 'police'
-export type WorkJob = 'dev' | 'commerce' | 'resto' | 'medic' | 'barman' | 'auction' | 'police'
+export type WorkKey = 'tech_hub' | 'boutique' | 'cafe' | 'clinic' | 'pub' | 'storage' | 'police' | 'sports_reception' | 'sports_gym' | 'sports_dance' | 'sports_climbing' | 'sports_boxing' | 'sports_ice_rink'
+export type WorkJob = 'dev' | 'commerce' | 'resto' | 'medic' | 'barman' | 'auction' | 'police' | 'sports'
 
 export interface WorkAsset {
   key: WorkKey
@@ -157,6 +161,12 @@ const WORKS: readonly WorkAsset[] = [
   work('pub', 'The Salty Shamrock', 'barman'),
   work('storage', 'Cove Storage', 'auction'),
   work('police', 'Cove Police', 'police'),
+  work('sports_reception', 'Cove Sports Park', 'sports'),
+  work('sports_gym', 'Cove Gymnasium', 'sports'),
+  work('sports_dance', 'Cove Dance Studio', 'sports'),
+  work('sports_climbing', 'Cove Climbing Hall', 'sports'),
+  work('sports_boxing', 'Cove Boxing Club', 'sports'),
+  work('sports_ice_rink', 'Cove Ice Rink', 'sports'),
 ]
 
 export function findWork(key: string | null | undefined): WorkAsset | null {
@@ -167,7 +177,7 @@ export function findWork(key: string | null | undefined): WorkAsset | null {
  * Cove Home, the furniture store east of the business-district plaza: furniture is bought by walking its
  * showroom (no web shop). Built by map-src/CampusCove/build_store.py + build_store_ext.py → public/assets/store/.
  * Walked into like the work buildings (public door, never locked; world.manifest.json zone `retail_park`).
- * `interior.layout.json` lists the displays (decor model + price tag per shop code), see `StoreLayout`.
+ * `interior.layout.json` lists the displays (decor model per shop code), see `StoreLayout`.
  */
 export const COVE_HOME = {
   key: 'cove_home',

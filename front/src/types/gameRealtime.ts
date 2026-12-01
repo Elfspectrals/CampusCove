@@ -6,6 +6,8 @@ export interface RemoteUserPayload {
   id: string
   pseudo: string
   badges?: string[]
+  robot?: boolean
+  coach?: string
   color: number
   x: number
   y: number
@@ -102,7 +104,77 @@ export interface TeleportedPayload {
 /** 'admin_menu': what the watch's Admin app lists (answer to 'admin_open'). */
 export interface AdminMenuPayload {
   destinations: { key: string; name: string }[]
-  players: { sessionId: string; pseudo: string; distance: number }[]
+  players: AdminMenuPlayer[]
+  events: AdminEvents
+}
+
+interface AdminMenuPlayer {
+  sessionId: string
+  pseudo: string
+  distance: number
+  stars: number
+}
+
+export interface AdminEvents {
+  quiz: { state: 'scheduled' | 'registration' | 'running'; startsAt: number }
+  storage: { state: 'scheduled'; startsAt: number } | { state: 'running'; index: number; count: number }
+  market: { open: boolean; opensAt: string; closesAt: string } | null
+}
+
+export type AdminToggle =
+  | 'god'
+  | 'endless_food'
+  | 'endless_water'
+  | 'endless_stamina'
+  | 'fly'
+  | 'speed'
+  | 'invisible'
+  | 'one_punch'
+  | 'freeze'
+  | 'mute'
+export type AdminModeration = 'kick' | 'jail' | 'release' | 'stars' | 'send'
+
+/** 'admin_powers': the toggles an admin turned on for this player, so the own movement follows (fly, speed...). */
+export interface AdminPowersPayload {
+  powers: AdminToggle[]
+}
+
+/** One stack the admin may take back from a player ('admin_inventory'). */
+export interface AdminHeldItem {
+  code: string
+  name: string
+  kind: string
+  preview: string | null
+  quantity: number
+}
+
+export interface AdminInventoryPayload {
+  sessionId: string
+  items: AdminHeldItem[]
+}
+export type AdminBoost = 'heal' | 'feed' | 'drink' | 'sober' | 'clear_wanted'
+export type AdminPower = AdminToggle | AdminBoost
+
+interface AdminVitals {
+  health: number
+  hunger: number
+  thirst: number
+  intoxication: number
+}
+
+/** The live part of a player sheet, from the socket (also in a power result). */
+interface AdminLiveSheet {
+  stars: number
+  vitals: AdminVitals
+  powers: AdminToggle[]
+}
+
+export interface AdminPlayerPayload extends AdminLiveSheet {
+  sessionId: string
+  /** The player's account, to find the house they own on the admin map. */
+  accountId: number
+  cash: number
+  bank: number
 }
 
 /** 'admin_summoned': an admin brought this player next to them. */
@@ -116,6 +188,10 @@ export interface AdminItem {
   code: string
   name: string
   kind: string
+  /** Picture of the item (`item_defs.preview_image`), null when it has none. */
+  preview: string | null
+  /** What one portion restores, for food and drinks only. */
+  portion: { hunger: number; thirst: number; health: number } | null
 }
 
 export interface AdminItemsPayload {
@@ -123,16 +199,32 @@ export interface AdminItemsPayload {
 }
 
 export type AdminResultPayload =
-  | { action: 'money'; ok: true; pseudo: string; wallet: AdminWallet; amount: number }
+  | { action: 'money'; ok: true; sessionId: string; pseudo: string; wallet: AdminWallet; amount: number; cash: number; bank: number }
   | { action: 'item'; ok: true; pseudo: string; code: string; quantity: number }
   | { action: 'market_open'; ok: true; closesAt: string }
   | { action: 'market_close'; ok: true; returned: number }
   | { action: 'taxes'; ok: true; charged: number; seized: number }
-  | { action: 'items' | 'money' | 'item' | 'market_open' | 'market_close' | 'taxes'; ok: false; message: string }
+  | ({ action: 'power'; ok: true; sessionId: string; pseudo: string; power: AdminPower; on: boolean | null } & AdminLiveSheet)
+  | { action: 'house'; ok: true; sessionId: string; pseudo: string; unit: string; modelKey: string | null }
+  | ({ action: 'moderate'; ok: true; sessionId: string; pseudo: string; moderation: AdminModeration; minutes?: number; stars?: number; place?: string } & AdminLiveSheet)
+  | { action: 'take_money'; ok: true; sessionId: string; pseudo: string; wallet: AdminWallet; amount: number; cash: number; bank: number }
+  | { action: 'take_item'; ok: true; sessionId: string; pseudo: string; code: string; quantity: number }
+  | { action: 'take_house'; ok: true; sessionId: string; pseudo: string; modelKey: string | null }
+  | {
+      action: 'items' | 'money' | 'item' | 'market_open' | 'market_close' | 'taxes' | 'power' | 'house' | 'moderate' | 'take_money' | 'take_item' | 'take_house' | 'inventory'
+      ok: false
+      message: string
+    }
 
 export type AdminGrantedPayload =
   | { kind: 'money'; byPseudo: string; wallet: AdminWallet; amount: number; cash: number; bank: number }
   | { kind: 'item'; byPseudo: string; code: string; quantity: number }
+  | { kind: 'power'; byPseudo: string; power: AdminPower; on: boolean | null }
+  | { kind: 'house'; byPseudo: string; modelKey: string | null }
+  | { kind: 'moderate'; byPseudo: string; moderation: 'jail'; minutes: number }
+  | { kind: 'take_money'; byPseudo: string; wallet: AdminWallet; amount: number; cash: number; bank: number }
+  | { kind: 'take_item'; byPseudo: string; code: string; quantity: number }
+  | { kind: 'take_house'; byPseudo: string; modelKey: string | null }
 
 /** 'door_sound': only sent to players within 5 m of the door (12 m for lockpicking). `door` is the building key (house model key or work key). */
 export type DoorSide = 'front' | 'back'
@@ -777,4 +869,280 @@ export interface StorageOpenedPayload {
   unitId: string | null
   pseudo: string
   contents: StorageLotContent[]
+}
+
+export interface SportsPassStatePayload {
+  validUntil: number | null
+  prices: { day: number; week: number }
+}
+
+export interface SportsPassBoughtPayload {
+  validUntil: number | null
+  cash: number
+}
+
+export interface SportsErrorPayload {
+  code: string
+  message: string
+}
+
+export interface SportsAbsencePayload {
+  venue: string
+  sessionId: string
+  name: string
+  state: 'away' | 'back' | 'out'
+  graceSec: number
+}
+
+export interface SportsLobbyPlayer {
+  sessionId: string
+  name: string
+  team: 'red' | 'blue' | null
+}
+
+export interface SportsLobbyPayload {
+  venue: string
+  coach: string
+  sport: string
+  phase: 'open' | 'countdown' | 'playing'
+  settings: Record<string, string | number>
+  players: SportsLobbyPlayer[]
+  min: number
+  max: number
+  robots?: boolean
+  kickoffAt: number | null
+  serverNow: number
+}
+
+export type TennisTeam = 'red' | 'blue'
+
+export interface TennisBall {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  t: number
+  keep: number
+  restitution: number
+}
+
+export type TennisTiming = 'smash' | 'perfect' | 'good' | 'early' | 'late'
+
+export type TennisStroke = 'topspin' | 'slice' | 'flat' | 'lob' | 'drop'
+
+export interface TennisShot {
+  sessionId: string
+  timing: TennisTiming
+  kind: 'drive' | 'special' | TennisStroke
+  knocked: boolean
+}
+
+export interface TennisKnockedPayload {
+  until: number
+}
+
+export interface TennisStrokePayload {
+  sessionId: string
+  stroke: 'serve' | 'forehand' | 'backhand' | 'lob' | 'celebrate'
+}
+
+export interface TennisFreePayload {
+  court: string
+  geometry: { cx: number; netZ: number; halfWidth: number } | null
+  phase: 'idle' | 'serve_wait' | 'toss' | 'flight' | 'point'
+  ball: TennisBall | null
+  hitter: TennisTeam | null
+  server: string | null
+  bounces: number
+  shot: TennisShot | null
+  call: TennisStatePayload['call']
+  serverNow: number
+}
+
+export interface TennisStatePayload {
+  venue: string
+  court: { cx: number; netZ: number; halfWidth: number }
+  mode: string
+  format: 'short_set_4' | 'tiebreak_7'
+  phase: 'serve_wait' | 'toss' | 'flight' | 'point' | 'ended'
+  games: Record<TennisTeam, number>
+  points: Record<TennisTeam, string>
+  tiebreak: boolean
+  serving: TennisTeam
+  server: string | null
+  ball: TennisBall | null
+  hitter: TennisTeam | null
+  bounces: number
+  shot: TennisShot | null
+  call: 'out' | 'net' | 'double_bounce' | 'missed_toss' | null
+  pointWinner: TennisTeam | null
+  winner: TennisTeam | null
+  players: { sessionId: string; team: TennisTeam }[]
+  rules: 'classic' | 'cove'
+  gauges: Record<string, number> | null
+  serverNow: number
+}
+
+export interface SportsLobbyClosedPayload {
+  venue: string
+  reason: 'kickoff' | 'cancelled' | 'ended'
+}
+
+export interface SportsLoansPayload {
+  sessionId: string
+  loans: string[]
+}
+
+export type SportsRunnerState = 'set' | 'running' | 'finished' | 'dnf'
+type SportsRunDnf = 'false_start' | 'missed_gate' | 'left' | 'knocked_out' | 'time'
+
+export interface SportsRunner {
+  sessionId: string
+  name: string
+  lane: number
+  x: number
+  z: number
+  ry: number
+  speed: number
+  quality: number
+  lastStepAt: number | null
+  state: SportsRunnerState
+  gate: number
+  lap: number
+  next: { x: number; z: number } | null
+  timeMs: number | null
+  dnf: SportsRunDnf | null
+}
+
+export interface SportsRunStatePayload {
+  venue: string
+  distanceM: number
+  laps: number
+  gateCount: number
+  phase: 'marks' | 'set' | 'running'
+  beepAt: number | null
+  endsAt: number | null
+  serverNow: number
+  goodStepMs: number
+  toleranceMs: number
+  runners: SportsRunner[]
+}
+
+interface SportsRunResult {
+  sessionId: string
+  name: string
+  accountId: number
+  result: 'finished' | 'dnf'
+  place?: number
+  timeMs?: number
+  dnf: SportsRunDnf | null
+}
+
+export interface SportsRunResultPayload {
+  venue: string
+  distanceM: number
+  results: SportsRunResult[]
+}
+
+export type GymSport = 'football' | 'basketball'
+export type GymTeam = 'red' | 'blue'
+export type GymShotRelease = 'perfect' | 'good' | 'early' | 'late'
+
+export interface GymStatePayload {
+  venue: string
+  sport: GymSport
+  ball: [number, number, number, number, number, number]
+  owner: string | null
+  score: Record<GymTeam, number>
+  half: number
+  halves: number
+  endsAt: number
+  restartTeam: GymTeam | null
+  players: { sessionId: string; team: GymTeam }[]
+  fire: string | null
+  serverNow: number
+}
+
+export type GymEventPayload =
+  | { venue: string; kind: 'score'; team: GymTeam; points: number; dunk: boolean; scorer: string | null; sessionId: string | null }
+  | { venue: string; kind: 'kick'; shot: boolean; release?: GymShotRelease; dunk?: true; sessionId: string | null }
+  | { venue: string; kind: 'tackle'; won: boolean; slide: boolean; sessionId: string | null }
+  | { venue: string; kind: 'steal'; won: boolean; sessionId: string | null; targetSessionId: string | null }
+  | { venue: string; kind: 'block'; sessionId: string | null }
+  | { venue: string; kind: 'half'; half: number; sessionId: null }
+
+export interface GymEndPayload {
+  venue: string
+  sport: GymSport
+  score: Record<GymTeam, number>
+  winner: GymTeam | null
+  reason: 'finished' | 'forfeit'
+}
+
+export interface GymFreeBall {
+  id: string
+  court: string
+  sport: GymSport
+  lender: string | null
+  ball: [number, number, number, number, number, number]
+  owner: string | null
+}
+
+export interface GymFreePayload {
+  balls: GymFreeBall[]
+  serverNow: number
+}
+
+export interface GymErrorPayload {
+  code: string
+  message: string
+}
+
+interface SkateRacerPayload {
+  sessionId: string
+  name: string
+  lap: number
+  penaltyMs: number
+  finishedMs: number | null
+  dnf: boolean
+}
+
+export interface SkateRacePayload {
+  venue: string
+  phase: 'countdown' | 'racing'
+  laps: number
+  goAt: number
+  serverNow: number
+  racers: SkateRacerPayload[]
+}
+
+export interface SkateFallPayload {
+  sessionId: string
+  until: number
+  serverNow: number
+}
+
+export interface SkateBalancePayload {
+  value: number
+}
+
+export interface SkateMovePayload {
+  sessionId: string
+  move: 'push' | 'brake' | 'stumble'
+}
+
+export interface SkateBumpPayload {
+  sessionId: string
+  dirX: number
+  dirZ: number
+  distance: number
+  serverNow: number
+}
+
+export interface SkateResultPayload {
+  venue: string
+  laps: number
+  results: { sessionId: string; name: string; place: number | null; timeMs: number | null; penaltyMs: number; dnf: boolean }[]
 }

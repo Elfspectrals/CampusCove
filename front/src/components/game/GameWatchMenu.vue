@@ -2,20 +2,20 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionKeyLabels, matches } from '../../config/keybindings'
-import { WATCH_HOME, keepSelectedRow, stepWatch, watchKeyOf, type WatchView } from '../../game/watch/watchNav'
+import { WATCH_HOME, keepSelectedRow, stepWatch, watchKeyOf, type WatchKey, type WatchView } from '../../game/watch/watchNav'
 import type { BankScreen } from '../../api/bank'
 import type { ContactRow } from '../../game/watch/contacts'
 import type { GpsPlace, GpsPlaceAt } from '../../game/watch/gps'
-import type { AdminMenuPayload, TradeNearbyPlayer, TradePendingPayload, TradeRequestedPayload } from '../../types/gameRealtime'
+import type { SportsLobbyPayload, TradeNearbyPlayer, TradePendingPayload, TradeRequestedPayload } from '../../types/gameRealtime'
 import type { UiIconName } from '../ui/icons'
 import UiCurrency from '../ui/UiCurrency.vue'
 import UiIcon from '../ui/UiIcon.vue'
 import type { AlarmAlert } from '../../game/watch/alarms'
-import WatchAdminApp from './watch/WatchAdminApp.vue'
 import WatchAlarmApp from './watch/WatchAlarmApp.vue'
 import WatchBankApp from './watch/WatchBankApp.vue'
 import WatchContactsApp from './watch/WatchContactsApp.vue'
 import WatchGpsApp from './watch/WatchGpsApp.vue'
+import WatchSportsApp from './watch/WatchSportsApp.vue'
 import WatchTradeApp from './watch/WatchTradeApp.vue'
 
 /**
@@ -29,8 +29,7 @@ const props = defineProps<{
   outgoing: TradePendingPayload | null
   error: string | null
   isAdmin: boolean
-  adminMenu: AdminMenuPayload | null
-  adminError: string | null
+  ownSessionId: string
   cash: number | null
   bankScreen: BankScreen | null
   bankError: string | null
@@ -42,6 +41,9 @@ const props = defineProps<{
   followedSessionId: string | null
   alarmAlerts: readonly AlarmAlert[]
   alarmUnseen: boolean
+  sportsPassUntil: number | null
+  sportsLobbies: readonly SportsLobbyPayload[]
+  sportsClockOffset: number
 }>()
 
 const emit = defineEmits<{
@@ -49,7 +51,6 @@ const emit = defineEmits<{
   respond: [accept: boolean]
   cancel: []
   close: []
-  adminOpen: []
   bankOpen: []
   gpsToggle: [place: GpsPlace]
   routeAtm: []
@@ -57,16 +58,14 @@ const emit = defineEmits<{
   contactAccept: [accountId: string, name: string]
   contactFollow: [sessionId: string, name: string]
   contactAsk: [pseudo: string]
-  teleport: [key: string]
-  summon: [sessionId: string]
-  storageSale: []
+  /** The Admin tile opens the admin console instead of an app on the watch. */
   adminPanel: []
   alarmOpen: []
 }>()
 
 const { t } = useI18n()
 
-type AppKey = 'gps' | 'bank' | 'contacts' | 'trade' | 'alarm' | 'admin'
+type AppKey = 'gps' | 'bank' | 'contacts' | 'trade' | 'alarm' | 'sports' | 'admin'
 
 interface WatchApp {
   key: AppKey
@@ -82,14 +81,24 @@ const apps = computed<WatchApp[]>(() => [
   { key: 'contacts', icon: 'users', tile: 'bg-pool', badge: false, enterLabel: t('watch.contacts.enter') },
   { key: 'trade', icon: 'hand', tile: 'bg-grape', badge: props.incoming !== null, enterLabel: t('watch.trade.enter') },
   { key: 'alarm', icon: 'alert', tile: 'bg-coral', badge: props.alarmUnseen, enterLabel: null },
-  ...(props.isAdmin ? [{ key: 'admin', icon: 'shield', tile: 'bg-coral', badge: false, enterLabel: t('watch.admin.enter') } as const] : []),
+  { key: 'sports', icon: 'trophy', tile: 'bg-sun', badge: false, enterLabel: null },
+  ...(props.isAdmin ? [{ key: 'admin', icon: 'shield', tile: 'bg-coral', badge: false, enterLabel: null } as const] : []),
 ])
 
 const view = ref<WatchView>(WATCH_HOME)
 const openApp = computed(() => (view.value.screen === 'app' ? apps.value[view.value.app] ?? null : null))
 const selectedRow = computed(() => (view.value.screen === 'app' ? view.value.row : -1))
 
-const appRef = ref<{ rowKeys: string[]; activate: (row: number) => void } | null>(null)
+interface WatchAppHandle {
+  rowKeys: string[]
+  activate: (row: number) => void
+  key?: (key: WatchKey, row: number) => number | null
+  text?: (e: KeyboardEvent) => boolean
+  title?: string
+  keyHint?: string | null
+}
+
+const appRef = ref<WatchAppHandle | null>(null)
 watch(
   () => appRef.value?.rowKeys ?? [],
   (keys, previousKeys) => {
@@ -106,8 +115,9 @@ function tickClock(): void {
 }
 let clockTimer: number | undefined
 
-const errorText = computed(() => ({ gps: null, alarm: null, contacts: props.contactsError, bank: props.bankError, trade: props.error, admin: props.adminError })[openApp.value?.key ?? 'trade'])
-const enterHint = computed(() => (openApp.value ? openApp.value.enterLabel : t('watch.keys.open')))
+const errorText = computed(() => ({ gps: null, alarm: null, sports: null, contacts: props.contactsError, bank: props.bankError, trade: props.error, admin: null })[openApp.value?.key ?? 'trade'])
+const chooseKeys = `${actionKeyLabels('moveForward').slice(-1)[0] ?? '↑'}${actionKeyLabels('moveBack')[0] ?? '↓'}`
+const enterHint = computed(() => appRef.value?.keyHint ?? (openApp.value ? openApp.value.enterLabel : t('watch.keys.open')))
 
 const screenRef = ref<HTMLElement | null>(null)
 watch(view, () => {
@@ -121,12 +131,29 @@ function onKey(e: KeyboardEvent): void {
     e.stopPropagation()
     return
   }
-  const key = watchKeyOf(e.code)
+  if (view.value.screen === 'app' && !e.code.startsWith('Arrow') && appRef.value?.text?.(e)) {
+    e.preventDefault()
+    e.stopPropagation()
+    return
+  }
+  const key = watchKeyOf(e.code, matches)
   if (!key) return
   e.preventDefault()
   e.stopPropagation()
   if (e.repeat && (key === 'enter' || key === 'back')) return
+  const appView = view.value
+  if (appView.screen === 'app') {
+    const row = appRef.value?.key?.(key, appView.row) ?? null
+    if (row !== null) {
+      view.value = { ...appView, row }
+      return
+    }
+  }
   const step = stepWatch(view.value, key, { apps: apps.value.length, rows: appRef.value?.rowKeys.length ?? 0 })
+  if (step.effect?.kind === 'open' && apps.value[step.effect.app]?.key === 'admin') {
+    emit('adminPanel')
+    return
+  }
   view.value = step.view
   if (step.effect?.kind === 'close') emit('close')
   else if (step.effect?.kind === 'open') openedApp(step.effect.app)
@@ -135,8 +162,7 @@ function onKey(e: KeyboardEvent): void {
 
 function openedApp(index: number): void {
   const key = apps.value[index]?.key
-  if (key === 'admin') emit('adminOpen')
-  else if (key === 'bank') emit('bankOpen')
+  if (key === 'bank') emit('bankOpen')
   else if (key === 'contacts') emit('contactsOpen')
   else if (key === 'alarm') emit('alarmOpen')
 }
@@ -166,7 +192,7 @@ onUnmounted(() => {
 
         <div v-if="openApp" class="flex items-center gap-1.5 px-3 pb-2 font-display text-lg font-extrabold">
           <UiIcon name="chevron-left" :size="16" class="text-mist" />
-          {{ t(`watch.apps.${openApp.key}`) }}
+          {{ appRef?.title ?? t(`watch.apps.${openApp.key}`) }}
         </div>
 
         <div ref="screenRef" class="min-h-0 flex-1 overflow-y-auto px-2">
@@ -226,22 +252,21 @@ onUnmounted(() => {
             @cancel="emit('cancel')"
           />
           <WatchAlarmApp v-else-if="openApp.key === 'alarm'" ref="appRef" :alerts="alarmAlerts" :selected="selectedRow" />
-          <WatchAdminApp
-            v-else
+          <WatchSportsApp
+            v-else-if="openApp.key === 'sports'"
             ref="appRef"
-            :menu="adminMenu"
+            :pass-until="sportsPassUntil"
+            :lobbies="sportsLobbies"
+            :session-id="ownSessionId"
+            :clock-offset="sportsClockOffset"
             :selected="selectedRow"
-            @teleport="(key) => emit('teleport', key)"
-            @summon="(sessionId) => emit('summon', sessionId)"
-            @storage-sale="emit('storageSale')"
-            @panel="emit('adminPanel')"
           />
         </div>
 
         <p v-if="openApp && errorText" class="m-0 bg-coral/20 px-3 py-1.5 text-[11px] font-bold text-coral">{{ errorText }}</p>
 
         <div class="flex justify-center gap-2.5 border-t border-line/10 px-2 pb-2 pt-1.5 text-[11px] font-semibold text-mist">
-          <span><kbd class="rounded bg-ink-700 px-1 text-[10px] font-bold text-fog">↑↓</kbd> {{ t('watch.keys.choose') }}</span>
+          <span><kbd class="rounded bg-ink-700 px-1 text-[10px] font-bold text-fog">{{ chooseKeys }}</kbd> {{ t('watch.keys.choose') }}</span>
           <span v-if="enterHint"><kbd class="rounded bg-ink-700 px-1 text-[10px] font-bold text-fog">↵</kbd> {{ enterHint }}</span>
           <span><kbd class="rounded bg-ink-700 px-1 text-[10px] font-bold text-fog">⌫</kbd> {{ openApp ? t('watch.keys.back') : t('watch.keys.close') }}</span>
         </div>

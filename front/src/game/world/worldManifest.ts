@@ -1,6 +1,7 @@
 import type { HouseKey, StoreKey, WorkJob, WorkKey } from '../assets/catalog'
 import type { JailCellLayout } from '../police/jailCell'
 import type { PoliceStationLayout } from '../police/policeStation'
+import type { BusLineLayout } from '../bus/townBus'
 
 type Vec3 = [number, number, number]
 
@@ -126,6 +127,7 @@ export interface PubLayout {
   secretRoom: WorldBounds
   /** The cellar lounge down the stair behind the staff door; `floorY` is its floor (world), below the bar's. */
   basement?: WorldBounds & { floorY: number }
+  stage?: Vec3
   seats: PubSeat[]
   darts: { board: Vec3; boardYaw: number; oche: Vec3 }
   shots: { plank: Vec3; yaw: number; player: Vec3 }
@@ -157,6 +159,7 @@ export interface WorldManifest {
   orchard?: OrchardLayout
   crops?: CropPlant[]
   police?: { cells: JailCellLayout[] } & PoliceStationLayout
+  bus?: BusLineLayout
 }
 
 const WORLD_MANIFEST_URL = '/assets/world.manifest.json'

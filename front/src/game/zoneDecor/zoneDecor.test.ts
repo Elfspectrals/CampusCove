@@ -181,6 +181,24 @@ test('the backend copy of each zone price list matches its zone file', () => {
   }
 })
 
+test('every variant a zone item names exists in variants.json, with a mask for each recoloured part', () => {
+  const assets = new URL('../../../public/assets/', import.meta.url)
+  const read = (url: URL): any => JSON.parse(readFileSync(url, 'utf8'))
+  const table = read(new URL('variants.json', assets)).items as Record<string, Record<string, Record<string, { parts?: Record<string, string> }>>>
+  for (const key of parseZoneDecorIndex(read(new URL('zones/index.json', assets))).zones) {
+    for (const prop of read(new URL(`zones/${key}.json`, assets)).props as Array<{ id: string; kind: string; key: string; variant?: string }>) {
+      if (prop.kind !== 'item' || !prop.variant) continue
+      const looks = table[prop.key]?.[prop.variant]
+      assert.ok(looks, `${key}/${prop.id}: variants.json has no ${prop.key} variant ${prop.variant}`)
+      const own = read(new URL(`decor/${prop.key}/parts.json`, assets)).materials as Record<string, { parts: Array<{ id: string }> }>
+      for (const [material, look] of Object.entries(looks)) {
+        const ids = (own[material]?.parts ?? []).map((part) => part.id)
+        for (const part of Object.keys(look.parts ?? {})) assert.ok(ids.includes(part), `${prop.key}.${prop.variant}: ${material} has no part ${part}`)
+      }
+    }
+  }
+})
+
 const barnProp = { id: 'b1', kind: 'building', building: 'barn', position: [-20, 0, -100], yaw: 0, scale: [1, 1, 1], ...structuredClone(buildings.barn!.defaults) }
 const withBarn = (patch: Record<string, unknown>) => decor([{ ...barnProp, ...patch }])
 const openings = barnProp.openings as Array<Record<string, unknown>>
@@ -258,13 +276,11 @@ test('any prop can belong to a group, saved with it', () => {
   assert.throws(() => parseZoneDecor(decor([{ ...barnProp, group: 7 }]), orchard), /props\[0\].group: expected a non-empty string/)
 })
 
-test('an item for sale can carry a description, and a seller area draws no price tag', () => {
+test('an item for sale can carry a description', () => {
   const described = { ...lamp, description: 'Arc lamp, warm light.' }
   const parsed = parseZoneDecor(decor([described, cashier], { areas: [stall] }), orchard)
   const [display] = areaStoreLayout(parsed, parsed.areas[0]!, new Map([['i1', [0.4, 1.6, 0.4]]])).displays
   assert.equal(display!.description, 'Arc lamp, warm light.')
-  assert.equal('tag' in display!, false)
-  assert.throws(() => parseZoneDecor(decor([described, cashier], { areas: [{ ...stall, priceTags: true }] }), orchard), /priceTags/)
   assert.throws(() => parseZoneDecor(decor([{ ...crate, kind: 'item', code: 'decor_sofa_classic', forSale: false, description: 'x' }]), orchard), /only items for sale have a description/)
 })
 
@@ -383,4 +399,17 @@ test('a zone shows its props within 20 m of its rectangle and hides them past 26
   assert.equal(zoneShown(shop, { x: 32, z: 5 }, true, 20, 26), true)
   assert.equal(zoneShown(shop, { x: 37, z: 5 }, true, 20, 26), false)
   assert.equal(zoneShown(shop, { x: 25, z: 25 }, false, 20, 26), false)
+})
+
+test('the sports pass desk clerk works at the reception, a coach NPC names its coach', () => {
+  const reception = { key: 'sports_reception', bounds: { minX: -30, maxX: -10, minZ: -100, maxZ: -80 } }
+  const receptionDecor = (props: unknown[]) => ({ version: 1, zone: 'sports_reception', name: 'Reception', props, areas: [] })
+  const clerk = { ...cashier, sportsPassDesk: true }
+  const coach = { ...cashier, id: 'n2', coach: 'gym_coach' }
+  const parsed = parseZoneDecor(receptionDecor([clerk, coach]), reception)
+  assert.deepEqual(parsed.props.map((p) => p.kind === 'npc' && [p.sportsPassDesk, p.coach]), [[true, undefined], [undefined, 'gym_coach']])
+  assert.throws(() => parseZoneDecor(decor([clerk]), orchard), /the pass desk works in zone sports_reception/)
+  assert.throws(() => parseZoneDecor(receptionDecor([{ ...cashier, sportsPassDesk: false }]), reception), /sportsPassDesk: set true/)
+  assert.throws(() => parseZoneDecor(receptionDecor([{ ...clerk, coach: 'gym_coach' }]), reception), /the pass desk clerk is not a coach/)
+  assert.throws(() => parseZoneDecor(receptionDecor([{ ...coach, coach: 'Gym Coach' }]), reception), /coach/)
 })

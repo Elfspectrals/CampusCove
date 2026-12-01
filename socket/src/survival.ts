@@ -1,5 +1,6 @@
 // Hunger, thirst and health of the connected players. The live values are kept here (the rules are in
 // survivalStats.ts); the API stores them, owns the food items and bills the hospital (callRealtimeBackend).
+import { withPowers } from './adminPowers.ts'
 import { callRealtimeBackend, errorPayload } from './backend.ts'
 import { type RespawnBed, fetchRespawnBed, homeWakeUp } from './bed.ts'
 import { dropCashBag } from './cashBags.ts'
@@ -45,6 +46,8 @@ import {
 import { emptyHand } from './tools.ts'
 import type { ClientPayload, GameClient, GameRoom, JailSentence, Player, Stats } from './types.ts'
 import { reportCrime } from './wanted.ts'
+import { sportsDeath } from './sports/index.ts'
+import { swimmingInPool } from './sports/poolWater.ts'
 import { type ClinicBed, citySpawn, worldClinic, worldFountains, worldHouse } from './world.ts'
 
 export const SURVIVAL_TICK_MS = 2000
@@ -69,14 +72,14 @@ const CODE_PATTERN = /^[a-z0-9_]{1,64}$/
 const fountainBudgets = new Map<number | string, FountainState>()
 const FOUNTAIN_COOLDOWN = FOUNTAIN_COOLDOWN_MS / SURVIVAL_TIME_SCALE
 
-export type DamageCause = 'hunger' | 'thirst' | 'fall' | 'punch'
+export type DamageCause = 'hunger' | 'thirst' | 'fall' | 'punch' | 'drown'
 export type KnockOutCause = 'health' | 'alcohol'
 
 function warn(context: string, error: unknown): void {
   console.warn(`[survival] ${context}:`, error instanceof Error ? error.message : error)
 }
 
-function sendStats(client: GameClient, player: Player): void {
+export function sendStats(client: GameClient, player: Player): void {
   if (!player.stats) return
   const { health, hunger, thirst } = player.stats
   client.send('survival', {
@@ -90,8 +93,9 @@ function sendStats(client: GameClient, player: Player): void {
   })
 }
 
-function setStats(player: Player, stats: Stats): void {
-  player.stats = stats
+/** Every change of the gauges goes through here, so an admin power (god, endless food or water) always holds. */
+export function setStats(player: Player, stats: Stats): void {
+  player.stats = withPowers(stats, player.adminPowers)
   player.statsDirty = true
 }
 
@@ -129,19 +133,20 @@ export function tickSurvival(room: GameRoom, dtSeconds: number): void {
     const { stats: decayed, damage } = tickStats(player.stats, dtSeconds, SURVIVAL_TIME_SCALE)
     const { stats, healOverTime } = tickHealOverTime(decayed, player.healOverTime, now)
     player.healOverTime = healOverTime
-    const blackingOut = player.intoxication >= INTOXICATION_MAX
+    const god = player.adminPowers?.has('god') === true
+    const blackingOut = player.intoxication >= INTOXICATION_MAX && !god
     player.intoxication = decayIntoxication(player.intoxication, dtSeconds, SURVIVAL_TIME_SCALE)
     setStats(player, stats)
-    if (damage > 0) client.send('survival_damage', { amount: damage, cause: stats.hunger === 0 ? 'hunger' : 'thirst' })
+    if (damage > 0 && !god) client.send('survival_damage', { amount: damage, cause: stats.hunger === 0 ? 'hunger' : 'thirst' })
     sendStats(client, player)
-    if (stats.health <= 0) knockOut(room, client, player, 'health')
+    if (player.stats.health <= 0) knockOut(room, client, player, 'health')
     else if (blackingOut) blackOut(room, client, player)
     else if (now - player.lastStatsSavedAt >= SAVE_EVERY_MS) void saveSurvival(player)
   })
 }
 
 export function hurt(room: GameRoom, client: GameClient, player: Player, amount: number, cause: DamageCause, attacker: Player | null = null): void {
-  if (!player.stats || amount <= 0 || Date.now() < player.knockedOutUntil) return
+  if (!player.stats || amount <= 0 || Date.now() < player.knockedOutUntil || player.adminPowers?.has('god')) return
   setStats(player, { ...player.stats, health: Math.max(0, player.stats.health - amount) })
   client.send('survival_damage', { amount, cause })
   sendStats(client, player)
@@ -166,6 +171,7 @@ function knockOut(room: GameRoom, client: GameClient, player: Player, cause: Kno
   emptyHand(room, client, player)
   leavePub(room, player)
   endDuty(room, player, 'death')
+  sportsDeath(room, player)
   releaseCuffs(room, player, 'suspect_down')
   const jailed = cause === 'health' && goesToNpcJail(player)
   const sentenceSaved = jailed ? sentenceAtDeath(room, player) : null
@@ -184,7 +190,8 @@ function knockOut(room: GameRoom, client: GameClient, player: Player, cause: Kno
         lostItems: Number(data?.lost?.items) || 0,
         lostClothes: Number(data?.lost?.clothes) || 0,
         lostCash: Number(data?.cash_drop?.amount) || 0,
-        lostTools: Array.isArray(data?.cash_drop?.tools) ? data.cash_drop.tools.length : 0
+        lostTools: Array.isArray(data?.cash_drop?.tools) ? data.cash_drop.tools.length : 0,
+        lostGear: Array.isArray(data?.cash_drop?.gear) ? data.cash_drop.gear.length : 0
       })
       if (data?.licence_lost === true && room.players.get(client.sessionId) === player) loseLicence(room, player)
       if (cause === 'health') dropCashBag(room, diedAt, data?.cash_drop, killerAccountId === null ? null : player.accountId)
@@ -240,6 +247,14 @@ export function releaseClinicBed(room: GameRoom, player: Player): void {
 
 /** Called for every accepted move: tracks the highest point of a fall and hurts on landing. */
 export function onSurvivalMove(room: GameRoom, client: GameClient, player: Player, previousY: number, distXZ: number): void {
+  if (player.adminPowers?.has('fly')) {
+    player.fallPeakY = player.y
+    return
+  }
+  if (swimmingInPool(player)) {
+    player.fallPeakY = player.y
+    return
+  }
   const drop = previousY - player.y
   if (isWalkingDescent(drop, distXZ)) player.fallPeakY -= drop
   if (player.y >= previousY - 0.01) {
@@ -283,7 +298,7 @@ export async function onConsume(room: GameRoom, client: GameClient, payload: Cli
     const action = (portion.thirst ?? 0) > (portion.hunger ?? 0) ? 'drink' : 'eat'
     room.forEachClient((c) => c.send('user_action', { sessionId: client.sessionId, action, code }), client)
     if (player.stats.health <= 0) knockOut(room, client, player, 'health')
-    else if (player.intoxication >= INTOXICATION_MAX) blackOut(room, client, player)
+    else if (player.intoxication >= INTOXICATION_MAX && !player.adminPowers?.has('god')) blackOut(room, client, player)
   } catch (error) {
     client.send('survival_error', errorPayload(error, 'You cannot eat this.', 'consume_failed'))
   }

@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "sport": "tennis",
+  "status": "ready",
+  "zone": "sports_tennis",
+  "coachId": "tennis_coach",
+  "signup": {
+    "teams": true,
+    "settings": [
+      {
+        "key": "mode",
+        "label": "Mode",
+        "options": [
+          "singles",
+          "doubles"
+        ]
+      },
+      {
+        "key": "format",
+        "label": "Format",
+        "options": [
+          "short_set_4",
+          "tiebreak_7"
+        ]
+      },
+      {
+        "key": "rules",
+        "label": "Rules",
+        "options": [
+          "classic",
+          "cove"
+        ]
+      }
+    ]
+  },
+  "courts": [
+    {
+      "id": "tennis_1",
+      "centre": [
+        -454.645,
+        0,
+        -271.5
+      ],
+      "sizeM": [
+        10.97,
+        23.77
+      ],
+      "netHeightM": 0.914
+    },
+    {
+      "id": "tennis_2",
+      "centre": [
+        -432.355,
+        0,
+        -271.5
+      ],
+      "sizeM": [
+        10.97,
+        23.77
+      ],
+      "netHeightM": 0.914
+    }
+  ],
+  "modes": [
+    "singles",
+    "doubles"
+  ],
+  "players": {
+    "singles": 2,
+    "doubles": 4
+  },
+  "formats": [
+    "short_set_4",
+    "tiebreak_7"
+  ],
+  "ball": {
+    "radiusM": 0.033,
+    "restitution": 0.75,
+    "bounceKeep": 0.8,
+    "drag": 0,
+    "gravity": 9.81
+  },
+  "hit": {
+    "windowMs": 150,
+    "reachM": 1.8,
+    "sweetSpotM": 0.8,
+    "maxHeightM": 2.8,
+    "driveSpeedMs": [
+      11,
+      19
+    ],
+    "missM": 4,
+    "powerByTiming": "linear",
+    "swingAheadMs": 350,
+    "swingDriftM": 0.5,
+    "perfectTimingMs": [
+      -60,
+      200
+    ],
+    "timingFloor": 0.5,
+    "netClearM": 0.35,
+    "chargeMs": 1000,
+    "smashSpeedMs": 25,
+    "cooldownMs": 400,
+    "whiffRecoveryMs": 700
+  },
+  "lob": {
+    "speedMs": [
+      6.5,
+      8.5
+    ]
+  },
+  "serve": {
+    "tossStartY": 1.8,
+    "tossSpeedMs": 5,
+    "windowMs": 400,
+    "speedMs": [
+      12,
+      20
+    ],
+    "autoTossAfterMs": 10000,
+    "floor": 0.3,
+    "reachM": 1.0
+  },
+  "cove": {
+    "strokes": [
+      "topspin",
+      "slice",
+      "flat",
+      "lob",
+      "drop"
+    ],
+    "shots": {
+      "topspin": {
+        "speedMs": [
+          11,
+          19
+        ],
+        "bounceKeep": 0.88,
+        "restitution": 0.9,
+        "netClearM": 0.6
+      },
+      "slice": {
+        "speedMs": [
+          9,
+          15
+        ],
+        "bounceKeep": 0.7,
+        "restitution": 0.45,
+        "netClearM": 0.3
+      },
+      "flat": {
+        "speedMs": [
+          14,
+          23
+        ],
+        "bounceKeep": 0.8,
+        "restitution": 0.7,
+        "netClearM": 0.15
+      },
+      "drop": {
+        "speedMs": [
+          5,
+          7
+        ],
+        "bounceKeep": 0.5,
+        "restitution": 0.4,
+        "netClearM": 0.3,
+        "maxDepthM": 3.5
+      },
+      "special": {
+        "speedMs": [
+          28,
+          28
+        ],
+        "bounceKeep": 0.8,
+        "restitution": 0.75,
+        "netClearM": 0.2
+      }
+    },
+    "gauge": {
+      "full": 100,
+      "gain": {
+        "smash": 20,
+        "perfect": 25,
+        "good": 12
+      }
+    },
+    "knock": {
+      "returnQuality": 0.3,
+      "backM": 2,
+      "rootMs": 800
+    }
+  },
+  "faults": "simplified",
+  "rejoinGraceSec": 10,
+  "gear": [
+    "gear_tennis_racket"
+  ],
+  "tasks": [
+    "tennis",
+    "tennis_whitewash"
+  ]
+}

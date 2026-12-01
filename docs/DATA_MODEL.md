@@ -184,6 +184,7 @@ erDiagram
         smallint thirst_per_portion
         int max_uses "outil de métier, voir TOOLS.md"
         bool weapon "outil qui frappe plus fort que le poing"
+        jsonb meta_json "matériel de sport : sport et slot, voir sports/CORE.md"
     }
     ITEM_INSTANCES {
         bigint item_instance_id PK
@@ -239,6 +240,87 @@ erDiagram
 
 `shop_checkouts` rend un paiement de panier idempotent : la même `checkout_key` renvoie le premier résultat
 (`docs/SHOP_CART.md`).
+### Complexe sportif (`docs/sports/CORE.md`)
+
+```mermaid
+erDiagram
+    ACCOUNTS ||--o{ SPORTS_PASS_PURCHASES : "achète un pass"
+    TRANSACTIONS ||--|| SPORTS_PASS_PURCHASES : "débit cash détruit"
+    ACCOUNTS ||--o{ SPORTS_GEAR_RENTALS : "emprunte du matériel"
+    TRANSACTIONS ||--|| SPORTS_GEAR_RENTALS : "débit cash détruit"
+    SPORTS_MATCHES ||--o{ SPORTS_MATCH_PLAYERS : "résultats"
+    ACCOUNTS ||--o{ SPORTS_MATCH_PLAYERS : joue
+    ACCOUNTS ||--o{ SPORTS_BOARD_CHAMPIONS : "champion de la semaine"
+
+    SPORTS_PASS_PURCHASES {
+        bigint id PK
+        bigint account_id FK
+        text ref "unique par compte (idempotence)"
+        text kind "day ou week"
+        timestamptz valid_until "fin du pass après cet achat"
+        bigint cash_after
+    }
+    SPORTS_GEAR_RENTALS {
+        bigint id PK
+        bigint account_id FK
+        text ref "unique par compte (idempotence)"
+        text code "code du matériel prêté"
+        bigint price
+        bigint cash_after
+    }
+    SPORTS_MATCHES {
+        bigint id PK
+        text ref UK "id de match du socket"
+        text sport "un des 11 sports"
+        text venue
+        jsonb settings
+        timestamptz started_at
+        timestamptz ended_at
+        boolean counts_for_tasks "anti-farm : 2 comptes de 72 h, 3 matchs par paire et par jour"
+    }
+    SPORTS_BOARD_CHAMPIONS {
+        text board PK "swim_50, run_400..."
+        char week PK "YYYY-Www, semaine de Paris"
+        bigint account_id FK
+        int value "temps en ms ou score"
+    }
+    SPORTS_MATCH_PLAYERS {
+        bigint sports_match_id FK
+        bigint account_id FK
+        text team "red, blue ou null"
+        text result "win, loss, draw, finished, dnf"
+        smallint place
+        int time_ms
+        int score
+    }
+```
+
+```mermaid
+erDiagram
+    ACCOUNTS ||--o{ DANCE_RUNS : danse
+
+    DANCE_RUNS {
+        bigint id PK
+        text ref "id de match du socket, unique avec account_id"
+        bigint account_id FK
+        text song "harbour_sway, cove_groove, night_sprint"
+        text difficulty "easy, normal, hard"
+        text mode "solo, team, duel"
+        int score
+        bool full_combo
+        bool finished
+        text team_key "ids triés de l'équipe, mode team seulement"
+        int team_score "mode team seulement"
+        text week "semaine ISO à Paris, YYYY-Www"
+        timestamptz ended_at
+    }
+```
+
+Les classements hebdomadaires de danse sont des classements du cœur (`SportsBoardService::BOARDS`), lus dans
+`sports_match_players` ; `dance_runs` garde le combo parfait et sert aux tâches. Contrat : `docs/sports/dance.md`.
+
+Le matériel de sport est un `item_kind` `sports_gear` (pile de 1, jamais usé, pas une arme), qui tombe dans le sac de
+mort avec le cash et n'est jamais volé.
 
 ## 4. Monde & logement
 
@@ -478,7 +560,7 @@ erDiagram
 - **Échanges sûrs** : un objet engagé est bloqué (`locked_tx_id`) et les biens passent par un séquestre (`trade_escrows`, `escrow_container_id`) ; l'échange se valide en une seule transaction SQL ou pas du tout.
 - **Logement = pièce + offre** : `rooms` est l'espace jouable (meubles, accès, modération) ; `housing_units` ajoute l'offre commerciale (prix, bail de 7 jours, taxe, porte verrouillée). Un même type de pièce sert aux appartements, au centre commercial ou au pub.
 - **Garde-meuble** : quand une maison est saisie pour taxe impayée, ses meubles posés et son coffre partent dans une ligne `storage_lots` (`source` `seized`, ancien propriétaire, maison, valeur en boutique, mise de départ, nuits en vente, statut `listed` / `sold` / `destroyed`), dont le contenu vit dans un conteneur `storage_lot`. Le jeu y ajoute des box `generated` (`generated_for`, `generated_slot`). Les offres sont des lignes `storage_bids` (montant, transaction de blocage, transaction de remboursement quand elle est dépassée) ; le box vendu garde son gagnant, son prix et la date d'ouverture (`docs/STORAGE_AUCTION.md`). Une maison vide ne crée pas de box. Le reset admin et la suppression de compte détruisent toujours le contenu.
-- **Dons d'admin en jeu** : un don d'argent est une transaction `admin_grant` (référence dans `meta_json.ref`) avec une ligne `admin_grant` du grand livre sur le liquide ou la banque ; un don d'objets est une ligne `admin_item_grants` (`ref` unique, admin, bénéficiaire, objet, quantité) écrite dans la même transaction que les objets, pour qu'un appel rejoué ne donne qu'une fois. Les objets achetés en gemmes ne se donnent pas ; voir `docs/ADMIN.md`.
+- **Dons d'admin en jeu** : un don d'argent est une transaction `admin_grant` (référence dans `meta_json.ref`) avec une ligne `admin_grant` du grand livre sur le liquide ou la banque ; un don d'objets est une ligne `admin_item_grants` (`ref` unique, admin, bénéficiaire, objet, quantité, `direction` `give`) écrite dans la même transaction que les objets, pour qu'un appel rejoué ne donne qu'une fois. La reprise suit le même chemin : transaction `admin_take` et ligne négative `admin_take` du grand livre pour l'argent, ligne `admin_item_grants` de `direction` `take` pour les objets. Les objets achetés en gemmes ne se donnent ni ne se reprennent ; voir `docs/ADMIN.md`.
 - **Paiement idempotent** : `gem_orders.idempotency_key` et `stripe_webhook_events.event_id` uniques garantissent qu'un webhook reçu deux fois ne crédite jamais deux fois.
 - **Types énumérés PostgreSQL** (`account_status`, `item_kind`, `tx_type`...) : la base refuse une valeur inconnue, sans dépendre du code.
 - **Exceptions assumées** : `wallets` utilise `owner_type` + `owner_id` (polymorphe, sans clé étrangère) pour qu'une guilde ou un serveur puisse un jour avoir un portefeuille ; `wallet_ledger.tx_id` est contrôlé par le service, pas par une clé étrangère.
