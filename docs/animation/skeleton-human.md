@@ -46,6 +46,9 @@ Clips are phase functions `f(ph, P)` sampled by `sample_actions(arm, clips, fps=
     positive raises the right arm sideways.
   - `Hips` `ry` positive lowers the left hip.
   - `Hand` `rx` negative bends the hand toward the face, like a negative `LowerArm` `rx`.
+  - `Head` `rz` positive turns the face to the character's left; `Head` `ry` positive tilts the head toward its left
+    shoulder; `Chest` `rz` positive brings the right shoulder forward (torso turns left). With the arm swung forward
+    (`UpperArm.R` `rx` −60), `UpperArm.R` `rz` positive brings the hand toward the midline (measured 2026-11-12).
   - Measured 2026-11-14 for the sports clips: `Hips` `rx` negative tilts the whole body back (legs forward);
     `Spine` `rx` positive leans the torso forward; `Chest` `rz` positive turns the shoulders to the left; `Foot` `rx`
     positive points the toes down; `UpperLeg` `rz` after a forward swing swings the leg across the body (+ toward +X
@@ -98,6 +101,9 @@ Clips are phase functions `f(ph, P)` sampled by `sample_actions(arm, clips, fps=
 | DanceMoveUp | 15 | 0.5 | one-shot | `pose_dance_move_up`: dip, then both arms thrown up in a V and a rise on the balls (22°), head up; starts and ends on the `Dance` frame-0 pose |
 | DanceMoveDown | 15 | 0.5 | one-shot | `pose_dance_move_down`: small rise, then a squat (hips −0.2 m, torso forward), hands down to the knees; starts and ends on the `Dance` frame-0 pose |
 | Pick | 90 | 3.0 | one-shot | `pose_pick`, base body only (`run_wear.py`) |
+| Browse | 120 | 4.0 | yes | `pose_browse`, base body only: weight shift, head scans the shelf, left hand to the chin (plateau 0.15-0.41), lean to read a label with the right hand forward (0.64-0.89), feet pinned by `leg_ik` |
+| TakeItem | 45 | 1.5 | one-shot | `pose_take_item`, base body only: right palm at 1.23 m and 0.64 m forward at 0.33, closes at 0.40 (1.30 m), down beside the right hip at 0.70 (0.95 m), rest at 1.0 |
+| Pay | 45 | 1.5 | one-shot | `pose_pay`, base body only: right palm at 1.10 m and 0.50 m forward from 0.33 to 0.62 with a small nod, rest at 1.0 |
 | Kick | 14 | 0.467 | one-shot | `pose_kick`, right side-foot pass, contact at frame 6 (0.20 s), left foot planted |
 | Shot | 21 | 0.7 | one-shot | `pose_shot`, wind-up at frame 8, right instep strike at frame 11 (0.367 s) |
 | Tackle | 36 | 1.2 | one-shot | `pose_tackle`, on the left hip from frame 10 (0.333 s) to 20 (0.667 s), Hips at −0.67 m, then gets up |

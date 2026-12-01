@@ -121,6 +121,8 @@ interface AvatarAnimState {
   dancing: { clip: string; timeScale: number } | null
   crouching: boolean
   swimming: boolean
+  /** A clip held while standing still instead of Idle (NPC shoppers' Browse). */
+  pose: string | null
   oneShot: OneShotClip | null
   racePose: RacePoseClip | null
   climbPose: AvatarClimbPose
@@ -148,7 +150,7 @@ export type PoolClip = (typeof POOL_CLIPS)[number]
 const SWIM_CLIP = 'Swim'
 const TREAD_CLIP = 'Tread'
 const SWIM_MIN_SPEED = 0.3
-const ONE_SHOT_CLIPS = [PICK_CLIP, 'Eat', 'Drink', ...POOL_CLIPS, LEAN_CLIP, ...SPORTS_MOVE_CLIPS, ...Object.values(TENNIS_STROKE_CLIPS), STUMBLE_CLIP, ...DANCE_MOVE_CLIPS, 'PetanquePoint', 'PetanqueShoot', 'PetanqueCelebrate'] as const
+const ONE_SHOT_CLIPS = [PICK_CLIP, 'Eat', 'Drink', 'TakeItem', 'Pay', ...POOL_CLIPS, LEAN_CLIP, ...SPORTS_MOVE_CLIPS, ...Object.values(TENNIS_STROKE_CLIPS), STUMBLE_CLIP, ...DANCE_MOVE_CLIPS, 'PetanquePoint', 'PetanqueShoot', 'PetanqueCelebrate'] as const
 const DANCE_ONE_SHOTS: readonly OneShotClip[] = [STUMBLE_CLIP, ...DANCE_MOVE_CLIPS]
 type OneShotClip = (typeof ONE_SHOT_CLIPS)[number]
 const UPPER_ONE_SHOTS: ReadonlySet<OneShotClip> = new Set<OneShotClip>([PICK_CLIP, 'Eat', 'Drink'])
@@ -176,7 +178,7 @@ export function attachAvatarAnimations(root: THREE.Object3D): void {
   const mixer = new THREE.AnimationMixer(root)
   const blender = createAnimBlender(mixer, root, humanBodyLayers(), HUMAN_TORSO)
   blender.add(clips)
-  const state: AvatarAnimState = { mixer, blender, selector: new AvatarClipSelector(), seated: false, swimming: false, crouching: false, dribbling: false, tennis: false, dancing: null, oneShot: null, racePose: null, climbPose: null, climbMove: null, skating: false, skatePushedAt: -Infinity, skateMove: null }
+  const state: AvatarAnimState = { mixer, blender, selector: new AvatarClipSelector(), seated: false, pose: null, swimming: false, crouching: false, dribbling: false, tennis: false, dancing: null, oneShot: null, racePose: null, climbPose: null, climbMove: null, skating: false, skatePushedAt: -Infinity, skateMove: null }
   animStateByRoot.set(root, state)
   playClip(state, 'Idle', 1)
 }
@@ -273,6 +275,19 @@ export function setAvatarPicking(root: THREE.Object3D, picking: boolean): void {
   if (!state) return
   if (picking) playOneShot(state, PICK_CLIP)
   else if (state.oneShot === PICK_CLIP) state.oneShot = null
+}
+
+/** Holds a standing clip (e.g. Browse) instead of Idle while the avatar does not walk; null goes back to Idle. */
+export function setAvatarPose(root: THREE.Object3D, clip: string | null): void {
+  const state = animStateByRoot.get(root)
+  if (state) state.pose = clip && state.blender.has(clip) ? clip : null
+}
+
+/** A one-shot arm gesture (TakeItem, Pay) over a standing avatar. */
+export function playAvatarGesture(root: THREE.Object3D, clip: 'TakeItem' | 'Pay'): void {
+  const state = animStateByRoot.get(root)
+  if (!state || state.seated) return
+  playOneShot(state, clip)
 }
 
 export function setAvatarSwimming(root: THREE.Object3D, swimming: boolean): void {
@@ -379,7 +394,7 @@ export function updateAvatarAnimation(root: THREE.Object3D, dt: number, speed: n
     const { clip, timeScale } = state.selector.update(dt, speed)
     if (state.oneShot !== null && !MOVING_ONE_SHOTS.has(state.oneShot) && !UPPER_ONE_SHOTS.has(state.oneShot) && clip !== 'Idle') state.oneShot = null
     const pose = racePoseClip(state, clip)
-    const base = pose ?? (state.dribbling && clip !== 'Idle' ? DRIBBLE_CLIP : state.tennis && clip === 'Idle' ? TENNIS_READY_CLIP : state.crouching && clip === 'Idle' ? CROUCH_CLIP : clip)
+    const base = pose ?? (clip === 'Idle' && state.pose ? state.pose : state.dribbling && clip !== 'Idle' ? DRIBBLE_CLIP : state.tennis && clip === 'Idle' ? TENNIS_READY_CLIP : state.crouching && clip === 'Idle' ? CROUCH_CLIP : clip)
     const baseScale = pose ? 1 : timeScale
     if (state.oneShot === null) playClip(state, base, baseScale)
     else if (UPPER_ONE_SHOTS.has(state.oneShot) && (clip !== 'Idle' || state.blender.lead('lower') !== state.oneShot)) playLower(state, base, baseScale)

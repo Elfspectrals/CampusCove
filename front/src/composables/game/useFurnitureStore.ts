@@ -9,8 +9,10 @@ import { instancedParts, stackPlacements } from '../../game/mallTemplates/templa
 import { configureRoomMeshShadows } from '../../game/sceneLighting'
 import { freshDisplayGroup } from '../../game/store/displayGroup'
 import { createStoreClerk, type ClerkPiece } from '../../game/store/storeClerk'
+import type { CartItem } from '../../game/store/shopCart'
 import { openHouseInterior } from '../../game/town/openHouses'
 import type { ScreenPrompt } from './useInteractionTargets'
+import type { CartPayer, ShopCart } from './useShopCart'
 
 /** The item the player is looking at in the store. */
 export interface StoreTarget {
@@ -20,8 +22,8 @@ export interface StoreTarget {
   name: string
   departmentLabel: string
   coins: number | null
-  /** The item is already in the basket (stores with a counter); a click puts it back. */
-  inBasket: boolean
+  /** How many are in the cart from this store (stores with a counter); a click adds one more. */
+  inCart: number
   owned: boolean
 }
 
@@ -34,22 +36,26 @@ export interface FurnitureStoreDeps {
   store: FurnitureStoreSpec
   /** Stores with a counter draw the "Pay" prompt on the canvas and refresh the inventory after paying. */
   canvasRef?: Ref<HTMLCanvasElement | null>
+  /** The cart shared by every store with a counter; each store's lines are paid at its own cashier. */
+  cart: ShopCart
   promptsHidden?: () => boolean
   onPurchased?: () => void
 }
 
 interface FurnitureStoreSpec {
   key: string
+  /** Shop name in the cart. */
+  name: string
   interiorLayoutUrl?: string
   layout?: StoreLayout
   clerkOutfit?: ClerkPiece[]
   clerkBrighten?: boolean
   /** GLB shown on the display spot (a decor piece, a food item...). */
   modelUrl: (display: StoreDisplay) => string
-  /** Uniform colours of the cashier; a store whose layout has a `counter` sells through a basket paid there. */
+  /** Uniform colours of the cashier; a store whose layout has a `counter` sells through the cart, paid there. */
   clerkColors?: CosmeticColors
   coinPrices?: ReadonlyMap<string, number>
-  checkout?: (shopCatalogItemIds: number[]) => Promise<unknown>
+  checkout?: CartPayer
 }
 
 /** Furthest (XZ, metres) an item can be picked from. */
@@ -125,18 +131,13 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
   const ownedCosmetics = shallowRef<Set<number>>(new Set())
   const target = shallowRef<StoreTarget | null>(null)
   const currentDepartment = ref<string | null>(null)
-  const basket = ref<ShopItem[]>([])
-  const checkoutOpen = ref(false)
-  const paying = ref(false)
-  const feedback = ref<{ kind: 'success' | 'error'; text: string } | null>(null)
+  const cart = deps.cart
   const counterPrompt = ref<ScreenPrompt | null>(null)
-  const basketTotal = computed(() => basket.value.reduce((sum, item) => sum + (coinsPrice(item) ?? 0), 0))
   const hasCounter = computed(() => layout.value?.counter !== undefined)
   const clerk = store.clerkColors ? createStoreClerk(store.key, store.clerkColors, { outfit: store.clerkOutfit, brighten: store.clerkBrighten }) : null
   const runtimes: DisplayRuntime[] = []
   let attachedTo: THREE.Group | null = null
   let attachToken = 0
-  let wasInStore = false
   let aimClock = AIM_INTERVAL
   const forward = new THREE.Vector3()
   const toItem = new THREE.Vector3()
@@ -255,19 +256,26 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
       name: item?.name ?? prettyName(next.display.key),
       departmentLabel: departmentLabels.value.get(next.display.department) ?? next.display.department,
       coins: coinsPrice(item),
-      inBasket: item ? inBasket(item) : false,
+      inCart: item ? cart.quantityOf(store.key, item.shop_catalog_item_id) : 0,
       owned: item ? ownedCosmetics.value.has(item.item_def_id) : false,
     }
   }
 
-  function inBasket(item: ShopItem): boolean {
-    return basket.value.some((b) => b.item_def_id === item.item_def_id)
+  function cartItem(item: ShopItem): CartItem {
+    return {
+      shopCatalogItemId: item.shop_catalog_item_id,
+      itemDefId: item.item_def_id,
+      name: item.name,
+      previewImage: item.preview_image,
+      unitPrice: coinsPrice(item) ?? 0,
+      oneAtATime: item.kind === 'cosmetic',
+    }
   }
 
-  /**
-   * Click on a display in a store with a counter: the item goes into the basket, a second click puts it back
-   * (one of each, like the clothing stores: POST /shop/checkout refuses the same item twice).
-   */
+  function inCart(item: ShopItem): number {
+    return cart.quantityOf(store.key, item.shop_catalog_item_id)
+  }
+
   function bindFigure(propId: string, figure: THREE.Object3D): void {
     runtimes.forEach((rt, index) => {
       if (rt.display.figure?.prop !== propId) return
@@ -294,28 +302,25 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
     displays.forEach((index, id) => runtimes[index]!.instances.push({ mesh: goods, id }))
   }
 
+  /** Shift-click on a dressed mannequin: every piece of the look the player does not own or carry yet. */
   function addLook(current: StoreTarget): void {
     const look = current.display.figure?.prop
     const lookItems = runtimes
       .filter((rt) => rt.display.figure?.prop === look)
       .map((rt) => catalogByCode.value.get(rt.display.code))
       .filter((item): item is ShopItem => !!item && coinsPrice(item) !== null && !ownedCosmetics.value.has(item.item_def_id))
-    const missing = lookItems.filter((item) => !inBasket(item))
-    if (lookItems.length === 0) {
-      feedback.value = { kind: 'error', text: 'You already own every piece of this look.' }
-      return
+    const missing = lookItems.filter((item) => inCart(item) === 0)
+    if (lookItems.length === 0) cart.notify({ kind: 'error', key: 'cart.lookOwned' })
+    else if (missing.length === 0) cart.notify({ kind: 'error', key: 'cart.lookInCart' })
+    else {
+      for (const item of missing) cart.add(store.key, store.name, cartItem(item))
+      cart.notify({ kind: 'success', key: 'cart.lookAdded', params: { names: missing.map((p) => p.name).join(', ') } })
     }
-    if (missing.length === 0) {
-      for (const item of lookItems) removeFromBasket(item)
-      feedback.value = { kind: 'success', text: 'The whole look is put back.' }
-    } else {
-      basket.value = [...basket.value, ...missing]
-      feedback.value = { kind: 'success', text: `${missing.map((p) => p.name).join(', ')} added to your basket. Pay at the counter.` }
-    }
-    target.value = { ...current, inBasket: current.item ? inBasket(current.item) : false }
+    target.value = { ...current, inCart: current.item ? inCart(current.item) : 0 }
   }
 
-  function toggleTarget(wholeLook = false): void {
+  /** Click on a display in a store with a counter: one more in the cart (Shift on a mannequin: the whole look). */
+  function addTarget(wholeLook = false): void {
     const current = target.value
     if (!current) return
     if (wholeLook && current.display.figure) {
@@ -323,25 +328,18 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
       return
     }
     if (!current.item || current.coins === null) {
-      feedback.value = { kind: 'error', text: `${current.name} is not on sale yet.` }
+      cart.notify({ kind: 'error', key: 'cart.notOnSale', params: { name: current.name } })
       return
     }
     if (current.owned) {
-      feedback.value = { kind: 'error', text: `You already own ${current.name}.` }
+      cart.notify({ kind: 'error', key: 'cart.owned', params: { name: current.name } })
       return
     }
-    if (inBasket(current.item)) {
-      removeFromBasket(current.item)
-      feedback.value = { kind: 'success', text: `${current.name} put back.` }
-    } else {
-      basket.value = [...basket.value, current.item]
-      feedback.value = { kind: 'success', text: `${current.name} is in your basket. Pay at the counter.` }
-    }
-    target.value = { ...current, inBasket: inBasket(current.item) }
-  }
-
-  function removeFromBasket(item: ShopItem): void {
-    basket.value = basket.value.filter((b) => b.item_def_id !== item.item_def_id)
+    const before = inCart(current.item)
+    const now = cart.add(store.key, store.name, cartItem(current.item))
+    if (now === before) cart.notify({ kind: 'error', key: before === 1 ? 'cart.onlyOne' : 'cart.lineFull', params: { name: current.name } })
+    else cart.notify({ kind: 'success', key: 'cart.added', params: { name: current.name, n: now } })
+    target.value = { ...current, inCart: now }
   }
 
   function counterPosition(): THREE.Vector3 | null {
@@ -356,33 +354,24 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
     return at !== null && Math.hypot(at.x - deps.myPosition.x, at.z - deps.myPosition.z) <= COUNTER_REACH
   }
 
+  /** Use at the counter: the cart opens with this store's lines payable here. */
   function tryOpenCheckout(): boolean {
     if (!deps.inStore() || !isNearCounter()) return false
-    if (document.pointerLockElement) document.exitPointerLock()
-    checkoutOpen.value = true
+    cart.openAtCounter(store.key, pay)
     return true
   }
 
-  async function pay(): Promise<void> {
-    if (paying.value || basket.value.length === 0) return
-    paying.value = true
-    try {
-      await (store.checkout ?? checkoutShopBasket)(basket.value.map((item) => item.shop_catalog_item_id))
-      feedback.value = { kind: 'success', text: 'Paid! Your items are in your inventory.' }
-      basket.value = []
-      checkoutOpen.value = false
-      deps.onPurchased?.()
-      await refreshCatalog()
-    } catch (e) {
-      feedback.value = { kind: 'error', text: e instanceof Error ? e.message : 'Payment failed.' }
-    } finally {
-      paying.value = false
-    }
+  async function pay(lines: Array<{ id: number; quantity: number }>, checkoutKey: string): Promise<void> {
+    await (store.checkout ?? checkoutShopBasket)(lines, checkoutKey)
+    deps.onPurchased?.()
+    await refreshCatalog()
   }
 
   /** The "Pay" prompt over the cashier (or the counter) while the player stands at the counter. */
   function updatePrompt(): void {
-    const at = deps.inStore() && !deps.promptsHidden?.() && !checkoutOpen.value && isNearCounter() ? (clerk?.present ? clerk.head : counter) : null
+    const near = deps.inStore() && isNearCounter()
+    if (!near) cart.leaveCounter(store.key)
+    const at = near && !deps.promptsHidden?.() && !cart.open.value ? (clerk?.present ? clerk.head : counter) : null
     const camera = deps.getCamera()
     const canvas = deps.canvasRef?.value
     if (!at || !camera || !canvas || projection.copy(at).project(camera).z > 1) {
@@ -394,7 +383,7 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
       x: (projection.x * 0.5 + 0.5) * rect.width,
       y: (-projection.y * 0.5 + 0.5) * rect.height,
       action: 'Pay',
-      detail: basket.value.length > 0 ? `Cashier · ${basket.value.length} item(s) · ${basketTotal.value} coins` : 'Cashier · basket is empty',
+      detail: cart.shopCount(store.key) > 0 ? `Cashier · ${cart.shopCount(store.key)} in your cart · ${cart.shopTotal(store.key)} coins` : 'Cashier · open your cart',
     }
   }
 
@@ -440,11 +429,6 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
   /** Every frame: the display the player aims at, and the department around the player. */
   function update(dt = 0): void {
     const inside = deps.inStore()
-    if (wasInStore && !inside) {
-      basket.value = []
-      checkoutOpen.value = false
-    }
-    wasInStore = inside
     clerk?.update(dt, inside, deps.myPosition)
     const camera = deps.getCamera()
     if (!inside || !camera || runtimes.length === 0) {
@@ -477,24 +461,14 @@ export function useFurnitureStore(deps: FurnitureStoreDeps) {
     target: target as Readonly<Ref<StoreTarget | null>>,
     currentDepartment,
     hasCounter,
-    basket,
-    basketTotal,
-    checkoutOpen,
-    paying,
-    feedback,
     counterPrompt,
     attach,
     update,
     updatePrompt,
-    toggleTarget,
+    addTarget,
     bindFigure,
     bindShelfGoods,
-    removeFromBasket,
     tryOpenCheckout,
-    pay,
-    closeCheckout: () => {
-      checkoutOpen.value = false
-    },
   }
 }
 

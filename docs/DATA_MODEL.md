@@ -167,6 +167,7 @@ erDiagram
     SHOP_CATALOG_ITEMS ||--o{ ACCOUNT_SHOP_PURCHASES : vendu
     ACCOUNTS ||--o{ ACCOUNT_SHOP_PURCHASES : achète
     TRANSACTIONS ||--|| ACCOUNT_SHOP_PURCHASES : "débit"
+    ACCOUNTS ||--o{ SHOP_CHECKOUTS : "paie un panier"
     ACCOUNTS ||--o{ ADMIN_ITEM_GRANTS : "reçoit d'un admin"
     ITEM_DEFS ||--o{ ADMIN_ITEM_GRANTS : donné
 
@@ -221,6 +222,12 @@ erDiagram
         bigint total_debit
         currency_code currency
     }
+    SHOP_CHECKOUTS {
+        bigint account_id PK "FK"
+        uuid checkout_key PK "clé du client, rejouée sans repayer"
+        jsonb purchase_ids
+        int balance_after
+    }
     ADMIN_ITEM_GRANTS {
         bigint id PK
         uuid ref UK
@@ -231,6 +238,8 @@ erDiagram
     }
 ```
 
+`shop_checkouts` rend un paiement de panier idempotent : la même `checkout_key` renvoie le premier résultat
+(`docs/SHOP_CART.md`).
 ### Complexe sportif (`docs/sports/CORE.md`)
 
 ```mermaid

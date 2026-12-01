@@ -21,12 +21,22 @@ import type { BuildingProp } from '../src/game/mallTemplates/mallTemplate.ts'
 import { parseCrops, type CropTable } from '../src/game/crops/crops.ts'
 import { CONSUMABLE_FOLDERS, findHouse, findStore, findWork } from '../src/game/assets/catalog.ts'
 import { parseAnimals, type AnimalTable } from '../src/game/animals/animals.ts'
+import { assignmentProblems, parseNpcBehavior, type ZoneNpcSource } from '../src/game/npcBehavior/npcBehavior.ts'
 import type { WorldBounds, WorldManifest } from '../src/game/world/worldManifest.ts'
 
 const ROUTE = '/__editor/'
 const SHOP_PARENT = 'mall'
 const MAX_BODY_BYTES = 1_000_000
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', 'front']
+
+async function npcDebug(): Promise<unknown> {
+  const secret = process.env.REALTIME_SHARED_SECRET
+  if (!secret) throw new HttpError(503, 'live debug needs REALTIME_SHARED_SECRET (the socket\'s) in the dev server environment')
+  const base = process.env.REALTIME_INTERNAL_URL ?? 'http://localhost:3000'
+  const res = await fetch(`${base}/internal/npc-debug`, { headers: { 'X-Realtime-Secret': secret } })
+  if (!res.ok) throw new HttpError(502, `the socket at ${base} answered ${res.status}`)
+  return res.json()
+}
 const BLENDER_TIMEOUT_MS = 120_000
 const PREVIEW_FILE = /^buildings\/([a-z0-9_]+)\.glb$/
 type ManifestBuilding = NonNullable<WorldManifest['zones'][number]['buildings']>[number]
@@ -111,6 +121,7 @@ function mallTemplatesApi(assets: string, backendZones: string, repo: string) {
   const zonesDir = join(assets, 'zones')
   const zoneIndexPath = join(zonesDir, 'index.json')
   const zonePath = (key: string) => join(zonesDir, `${key}.json`)
+  const npcBehaviorPath = join(assets, 'npc', 'behavior.json')
   mkdirSync(templatesDir, { recursive: true })
 
   function storedTemplate(key: string): MallTemplate {
@@ -350,6 +361,15 @@ function mallTemplatesApi(assets: string, backendZones: string, repo: string) {
       writeJson(assignmentsPath, next)
       return next
     }
+    if (method === 'PUT' && path === 'npc-behavior') {
+      const file = parseNpcBehavior(await readBody(req))
+      const problems = assignmentProblems(file, (zone) => (/^[a-z0-9_]+$/.test(zone) && existsSync(zonePath(zone)) ? (readJson(zonePath(zone)) as ZoneNpcSource) : null))
+      if (problems.length > 0) throw new HttpError(400, problems.join('; '))
+      mkdirSync(join(assets, 'npc'), { recursive: true })
+      writeJson(npcBehaviorPath, file)
+      return file
+    }
+    if (method === 'GET' && path === 'npc-debug') return npcDebug()
     if (method === 'POST' && path === 'buildings/preview') {
       const building = parseBuildingProp(await readBody(req), buildingTable())
       assertAssetsExist({ props: [building] })

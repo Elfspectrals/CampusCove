@@ -31,6 +31,7 @@ heads = {sex: build_stylized_head(body_coll, arm, sex) for sex in ("m", "f")}
 faces = {sex: build_face_presets(body_coll, arm, heads[sex], sex) for sex in ("m", "f")}
 woman_top = build_woman_top(body_coll, arm, body_objs)
 sample_actions(arm, {**make_clips(None), "Pick": (90, pose_pick()),
+                    "Browse": (120, pose_browse()), "TakeItem": (45, pose_take_item()), "Pay": (45, pose_pay()),
                     "RunSet": (45, pose_run_set()), "RunLean": (24, pose_run_lean()), "Breathless": (60, pose_breathless()),
                     **tennis_clips(),
                     "Swim": (30, pose_swim()), "Tread": (48, pose_tread()),
