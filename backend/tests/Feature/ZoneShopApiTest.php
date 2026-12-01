@@ -99,9 +99,9 @@ class ZoneShopApiTest extends TestCase
     {
         $player = $this->registerAndCreditWallet(600, 'cash');
         $codes = ['COS_WEAR_TOP_TEAM_JERSEY_RED', 'COS_WEAR_TOP_TEAM_JERSEY_BLUE', 'COS_WEAR_TOP_TRACKSUIT', 'COS_WEAR_BOTTOM_TRACKSUIT'];
-        $items = array_map(fn (string $code): int => $this->catalogId($code), $codes);
+        $quantities = array_fill_keys(array_map(fn (string $code): int => $this->catalogId($code), $codes), 1);
 
-        $this->postJson('/api/zone/checkout', ['zone' => 'summit_sports', 'items' => $items], $this->auth($player['token'], self::SECRET))
+        $this->postJson('/api/zone/checkout', $this->basket('summit_sports', $quantities), $this->auth($player['token'], self::SECRET))
             ->assertOk()
             ->assertJsonPath('balance_after', 0)
             ->assertJsonPath('purchases.0.unit_price', 110)
