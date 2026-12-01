@@ -354,6 +354,7 @@ Decision (2026-11-17): the Escape menu becomes a full-screen pause menu like the
 
 ## Later
 
+- Art direction overhaul (map, buildings, lights) from the references kept in `DA3D/` (folder prepared on 2026-12-01; a town model from Fab comes next, inspiration only).
 - Fishing as the second job (reuse the darts power meter or the Drink Fast balance bar; rod and fish models exist).
 - Real mobile version: touch input, mobile HUD, quality tier.
 - Versioned contracts: an OpenAPI spec for the Laravel API and a JSON Schema for socket messages, generated or validated in CI, replacing the hand-written `docs/*.md` contracts.
