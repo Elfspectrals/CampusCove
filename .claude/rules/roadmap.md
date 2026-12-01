@@ -26,6 +26,12 @@ Decision (2026-11-13): a pub quiz every evening at 21:00 Europe/Paris in each ci
 - [todo] Admin "Start the quiz now" button as a watch app, once `feat/watch-apps` is merged (the socket `admin_quiz_start` message exists).
 - [todo] Quiz sounds (answer locked, right, wrong): no fitting sound in `sfx.ts` yet.
 
+Decision (2026-11-20): the pub's secret cellar gets a Kit Kat Club cabaret tone for the 18+ players: suggestive humour only, clothed characters, no nudity, no explicit scene, no adult-toy or fetish models. Done one lot after the other.
+
+- [done] Lot 1, texts: the bouncer's greeting and answers in a cabaret voice (`usePub.ts`). The cellar already holds the velvet lounge, stage, pole and neon heart (`build_pub.py`), so no new decor yet.
+- [done] Lot 2, club cocktails: Velvet Kiss 55, Cherry Bomb 65, Midnight Sin 70 (`drink_club_*`, same effects as wine, vodka and whisky, so a pure price sink, reusing their glass models). Ordered with E anywhere in the Velvet Room (waitress, no new NPC); the socket refuses them outside the lounge and at the bar. Covered by socket and feature tests, not played. The `economist` review is still to run.
+- [done] Lot 3, stage show: E on the Velvet Room stage starts a solo rhythm song (`cove_groove`, normal) through the dance game's messages, judged by the socket (`poleShow.ts`, contract in `docs/PUB.md` §9). Clothed avatar, the existing dance clips, zero coins, no board. Covered by socket and front tests, not played in the browser. The dance end screen still shows the studio's board for that song.
+
 ## 3. Orchard: more fun, same income (todo)
 
 Decision (2026-11-06): the orchard stays the main job at about 900 coins/day; new features must not raise daily income (offset with the after-quota price, set to 0 if needed). Run the `economist` before shipping each one.
@@ -88,6 +94,8 @@ Decision (2026-11-11): every farm and orchard asset is regenerated with `make mo
 - [done] Orchard (decided 2026-11-12): four apple tree varieties as decor `apple_tree_1`-`4` (Farm category), each a `make model` crown without fruit plus copies of the apple item placed on it in its own layout (spread, low, clusters, few big), the apples on the `IT_Crop_Apple` material so the editor recolours them. The 12 pickable trees stay baked by `build_orchard_site.py` and mix the four. Pine, basket and lantern (glass glows) from `make model`, fallen apples are the apple item; hay bales, crates, stall, shed and fences stay builders. The farm decor was not regenerated. Tree positions moved by up to 0.3 m (new random draws), the manifest follows.
 - [done] Animals (decided 2026-11-12): the six farm animals already came from `make model` with their own rig and idle/walk/graze clips (`build_barnyard.py`, not Quaternius). Their glitches came from the pipeline, not the AI: a forced three-quarter concept image projected as a side view, a flat single-axis projection stretching rim pixels, a colour-based silhouette that dropped white areas, 1200-triangle decimation, and hind legs bending like front knees. Fixed with `VIEW=side`, automatic concept checks (`check_ai_image.py`, `make model-checked`), the rembg mask, a posterized palette texture, the full Hunyuan model at 3000-6000 triangles, eye pieces and point-backward hocks. All six regenerated to match their concept image. The chicken proof of concept on the Quaternius rig is untouched.
 
+- [done] Animal skinning (decided 2026-11-17, after a pose review of the shipped animals): the dog, cow, pig and sheep folded into shards at the top of the hind leg in the walk clip, because weights were one-hot per region and per nearest leg (101 hard edges between hips and hind leg on the cow). All six animals are skinned by `map-src/CampusCove/lib_skin.py` for any body plan, rebuilt and re-shipped: no joint with more than 3 hard edges, no limb following its sibling. `make animal-skin-test` covers a worm, fish, bird, tiger, octopus and the shipped animals, and fails on the files shipped before. Waiting for a look in game.
+
 ## Animation in code (doing)
 
 Decision (2026-11-10): new clips for the human rig and the animals are written as phase functions in the Blender build scripts by the `animator` agent (`.claude/agents/animator.md`), from `docs/animation/` (skeleton contracts and a sourced playbook). No hand keying, no paid tool.
@@ -96,6 +104,11 @@ Decision (2026-11-10): new clips for the human rig and the animals are written a
 - [done] Play `Pick` in game during the orchard pick: `setAvatarPicking` (third person), `pick()`/`cancelPick()` on the first-person arms, socket `user_picking` broadcast.
 - [done] Rework of every human clip: Walk and Run designed for the real speeds (5 and 8.5 m/s) with IK-planted feet, Idle and Sit alive, skin secondary motion locked to the steps, first-person arms reworked plus a first-person Pick, run thresholds 6.7 / 5.8 m/s and speed-matched timeScale.
 - [done] Eat and Drink clips (1.0 s) in first person and third person, base body and premium skins, seen by other players through `user_action`.
+
+Decision (2026-11-18): clips blend into each other instead of playing one after the other, for every character (own, remote, first-person arms), and boxing combos chain like Mortal Kombat strings: a well-timed next punch cancels the current one and blends in from its pose. Branch `feat/animation-blend-combos`, on top of `feat/sports-review`.
+
+- [doing] Shared blend layer (`animBlend.ts`, `animBlender.ts`, playbook 3.4): weights move from where they are, twins for replayed one-shots, lower and upper body layers so Eat, Drink and Pick play over the walk, a fade per transition, one-shots that return before their last frame. Third-person avatar, boxing animator and first-person arms moved onto it. Walk and Run locked on the same foot phase; the torso of an upper-body clip keeps its authored orientation over other hips (Spine corrected after the mixer). Covered by unit tests and a mixer test on a small rig, not seen in game yet.
+- [doing] Boxing cancels judged by the socket (`docs/sports/boxing.md` "Cancels"): cancel time per punch, 250 ms link window, 120 ms buffer stamped at its due time, too early refused and breaking the string, strings read from their start, cancelled hits at 0.8, a heavy cancel needs 100 ms of shown wind-up, a guard break ends the string, guard, dodge or a landed punch drop it, the robot cancels late by its level. Socket tests only, not played.
 
 ## First-person hands, punch and watch (done)
 
@@ -258,8 +271,12 @@ Decision (2026-11-06): a walled estate north of the mall, reached by Cove Road f
 - [doing] Harbor Shingle House on A-03 (28 000): cedar shakes, gambrel roof, wrap porch on the east corner, west garage wing, harbor interior plan. Built; not walked in game yet.
 - [doing] Skyline Residence on A-04 (32 000): contemporary, stepped flat roof, cedar timber frame entry, double-height living room with a floating stair and glass gallery, west garage wing whose roof is a walkable terrace from the primary suite. Built; not walked in game yet.
 - [doing] Tidewater House on B-01 (14 000): first executive home and first north-facing house, Lowcountry, two-tier gallery with both tiers walkable, recessed west garage, a real back door to the garden (shared open state and lock with the front door). Built; not walked in game yet.
-- [todo] The other 11 houses of the 7.2c.2 programme, next B-02 Maison Lavande. Status table, workflow and known follow-ups: `docs/GATED_COMMUNITY.md` 7.2c.0.
-- [todo] Playtest the five houses in game (buy, walkable terrace and gallery, back door, lock): needs `make seed` and the dev stack on this branch.
+- [doing] Maison Lavande on B-02 (15 500): French Country, greige coursed limestone, slate hip roof (rise 4.2), W 14.4, no garage, perron entry (arched stone surround on one landing, no steps), centre-hall plan. Decided 2026-11-18: three dormers and Juliet balconets on the five upstairs bays (both; the dormer builder is a parameterised option that B-03 reuses), interior accepted up to 0.9 k over the 9 k ceiling (built 9.75 k), no back door, hornbeam and lavender as simple hedge primitives. Built; not walked in game yet.
+- [doing] Nantucket Cape on B-03 (11 500): Cape Cod with a habitable loft reached by a stair and lit by two real dormers, grey-blue shingles, flower boxes, wing +x, first east-facing house. Decided 2026-11-18: the loft (a 1.5-storey massing under a single-storey eave line, so it stays in the single-storey price band), W 12.0 x -5.0, rise 3.6, off-centre brick chimney, bracketed canopy, white flower boxes with red geraniums, blue hydrangeas, two bedrooms, one bath and an eat-in kitchen on the ground floor with the garage door off the kitchen. Built; not walked in game yet. Spec `docs/GATED_COMMUNITY.md` 7.2c.10 and 7.2d.5.
+- [doing] Oak Park Prairie on B-04 (13 500): Prairie style, tan roman brick with dark walnut bands and trim, pyramid hip roof (rise 1.6) on 1.2 m flying eaves, ribbon windows, brick-flanked stoop with a flat canopy, wing +x recessed 1.0 m with a flat slab roof, olive door. Decided 2026-11-18: W 10.6 x -5.0, pyramid hip, slab wing roof with 0.8 m eaves, new stoop entry, olive front door, ribbon windows and walnut bands, roman-brick chimney with no hood, interior budget 9.0 k (built 8.7 k). Built; not walked in game yet. Spec `docs/GATED_COMMUNITY.md` 7.2c.11 and 7.2d.6.
+- [doing] Ashbury Tudor on B-05 (13 000): Tudor Revival, cream render with dark oak half-timber on five faces, steep side gable (rise 5.5, 45 degrees, the tallest roof of the estate) with an off-centre half-timbered cross gable carrying a front brick chimney, arched plank door, casement windows without shutters, wing +x with a steep street gable and arched garage lites, W 10.4, own tudor plan (stair on the west wall, front hearth). Decided 2026-11-19. Built 2026-11-19 (interior 8,876 triangles, exterior 4,238); not walked in game yet.
+- [todo] The other 7 houses of the 7.2c.2 programme, next B-06 Nordhaven. Status table, workflow and known follow-ups: `docs/GATED_COMMUNITY.md` 7.2c.0.
+- [todo] Playtest the eight houses in game (buy, walkable terrace and gallery, back door, lock): needs `make seed` and the dev stack on this branch.
 - [todo] Residents-only gate logic.
 
 Decision (2026-11-14, after a walk-through): a house has one bathroom upstairs (bath 2, off the corridor) plus the ground-floor powder room; the former primary bath becomes an empty sitting room off the suite. Inner doorways are at least 1.0 m and every room and the garage must be reachable by a walker 0.95 m wide; the house build checks both.
@@ -336,6 +353,10 @@ Decision (2026-11-17, third review of the sports): boxing must reward technique,
   - [done] Basketball and football robots (`gymRobot.ts`), one against one at basketball and full teams by the chosen format (football starts at 2 v 2, so a lone player gets a robot team-mate): free ball, dribble, pass (to the human too), shot, dunk or lay-up, tackle or shove, block, by level. Played on 2026-11-17 on normal: a basketball 1 v 1 where the robot scored, a football 2 v 2 with a robot team-mate where the other side scored. Not played: easy and hard, bigger formats. The outdoor pitch has no robots.
   - [done] Robot look (decided 2026-11-17 from five concept images kept in `docs/mockups/robot-concepts/`: training droid, retro tin robot, athlete android, sparring dummy, screen-face mascot; the user likes all five and wants the type and the colours to be chosen in `/admin/editor`): five heads and five torsos plus one pair of legs and feet as wear pieces on the shared rig, each tinted by its slot colour and free to mix; a robot model figure beside the boxing, tennis and gym coaches (`robotOf` on an NPC prop, "Robot model" in the editor's NPC details), whose outfit and colours the coach's robots copy; in football and basketball a robot takes its team colour on the head, torso and legs. Seen on 2026-11-17: the three models by their coaches, the model's details in the editor, robots dressed in a boxing bout, and in team colours at basketball and football. Not done: saving a changed robot model from the editor was not tried.
 
+Decision (2026-11-18): in tennis only the movement keys move a human player; the auto-run toward the ball is gone (robots keep running on their own). Walk and sprint speeds are unchanged.
+
+- [done] Tennis manual movement: no auto-run, the mark, ring and smash charge kept as they were, the player rooted from a committed swing until the ball passes, and the socket drops a committed swing whose player is more than 2.3 m from the contact point (`docs/sports/tennis.md`, 2026-11-18). Played in the browser against the normal robot on 2026-11-18 by a script holding only the movement keys: no move on its own, the mark and ring reached by hand, rooted through 35 swings. The three levels and doubles were measured headless through the socket's match code, not by hand. The smash charge goes from 0.6 s to 1 s (decided 2026-11-18): with manual movement most returns had become smashes.
+
 ## Pause menu and options (done)
 
 Decision (2026-11-17): the Escape menu becomes a full-screen pause menu like the big games (Resume, Options, Leave the sport, Lobby, Log out) with the options in tabs, and a setting is only added when something that exists obeys it. The help lines of the sports leave the screen: the keys of each sport are listed in the Controls tab only (the dance lanes keep their keycaps, they are the targets). Graphics keep the three presets plus three switches (native resolution, anti-aliasing, shadows); a change reloads the game.
@@ -353,6 +374,18 @@ Decision (2026-11-18): the mall's roof voids that held only steel trusses are gl
 - [done] Dock, service yards, service corridors, facade lamps, roof plant and corner roof caps added (2026-11-18, after the user asked for every bare zone outside the shops).
 - [done] Five roof voids glazed (`Roof_Sky_*`) and four facades dressed (`map-src/CampusCove/mall_facade.py`, `docs/MALL.md` V1.4). Rebuilt and checked on the height map from above and in renders; not walked in game.
 - [todo] Walk the outside of the mall in game; `npm run topo:check -- mall` already failed before this change (112 bad points, now 106, none on the new pieces in the 13 spots listed).
+
+## Red team fixes (done, branch fix/red-team-feedback)
+
+Decision (2026-11-23, after a `red-team` review of `socket/` and `backend/`): fix the holes that break a stated rule, one branch from main.
+
+- [done] A key holder younger than 72 h cannot put things away in a dresser, toy chest or fridge (`storage_account_too_new`): it was a way around the 72 h giver rule.
+- [done] The web admin inventory routes refuse items bought with gems, and the inventory reset keeps them.
+- [done] Changing an account's admin right, suspending, banning or deleting it closes its game connections (`/internal/account-access-changed`): the socket kept the admin right read at join.
+- [done] `/apartments/spawn`, `/transform` and `/pickup` are socket-only routes, and the socket accepts a decoration only from a player standing inside that house.
+- [done] Referral rewards also need 3 active days of the referee (`active_days` counter, decided 2026-11-23), shown on the Friends page; the welcome bonus is unchanged.
+- Kept on purpose (decided 2026-11-23): the pickpocket sends its windows to the client, since the gauge draws them; a bot can read them as it can read any timing game.
+- To do by the user: rotate the Stripe webhook secret committed in `cf3377c1` (`backend/.env.example`), if that value is used in production.
 
 ## Later
 
