@@ -30,6 +30,10 @@ Shops show no price tag, tag post or prompt bubble over an item (decided 2026-11
 
 Before planning a new asset that holds items or a new plant, even from a zone file or game code, follow "Variety before building" in `.claude/rules/assets.md`: variety plan, product questions, explicit validation, then build.
 
+## New zones: artifact first (hard rule)
+
+Before any code, script or asset for a new zone, publish an artifact (Artifact tool) that shows the zone: place on the map, layout, buildings, NPCs, asset pack and first dressing. No Edit, Write, Blender script or zone file until the user gives an explicit go on that artifact. A change asked on the artifact goes into the artifact first, then a new go is needed. No exception, even for a small zone or a zone already described in a plan.
+
 ## Git
 
 - Branches follow the Airbnb naming: `<type>/<what-it-does>` in kebab-case (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`...), for example `fix/economy-exploits`. Never `claude/...` or a generated hash; rename before the first push.
