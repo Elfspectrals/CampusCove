@@ -492,12 +492,12 @@ class TaskProgressApiTest extends TestCase
 
     public function test_a_climb_line_counts_from_a_recorded_top_of_an_account_older_than_72_hours_once_a_day(): void
     {
+        $this->travelTo(now()->parse('2026-11-16 09:00:00', 'UTC'));
         $climber = $this->registerAndCreditWallet(0, 'cash');
         $rival = $this->registerAndCreditWallet(0, 'cash');
         $newcomer = $this->registerAndCreditWallet(0, 'cash');
         DB::table('accounts')->whereIn('account_id', [$climber['account_id'], $rival['account_id']])->update(['created_at' => now()->subHours(100)]);
         $headers = $this->auth($climber['token'], self::SECRET);
-        $this->travelTo(now()->parse('2026-11-16 09:00:00', 'UTC'));
         $record = function (string $ref, string $venue, array $players) use ($headers): void {
             $end = now()->getTimestampMs();
             $this->postJson('/api/sports/matches', ['ref' => $ref, 'sport' => 'climbing', 'venue' => $venue, 'settings' => [],
