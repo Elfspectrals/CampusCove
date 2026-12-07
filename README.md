@@ -49,7 +49,7 @@ make up-build
 
 ## Stripe — boutique de gems (facultatif)
 
-Projet scolaire : paiements simulés avec les cartes de test Stripe, **aucun argent n'est débité**. Les gems sont réellement crédités dans le portefeuille premium du jeu. Les clés de production sont refusées partout. Sans configuration Stripe, `make up` lance le jeu normalement ; seule la boutique de gems est désactivée (`GEMS_CHECKOUT_MODE=off` par défaut).
+Paiements simulés avec les cartes de test Stripe : **aucun argent n'est débité**. Les gems sont réellement crédités dans le portefeuille premium du jeu. Les clés de production sont refusées partout. Sans configuration Stripe, `make up` lance le jeu normalement ; seule la boutique de gems est désactivée (`GEMS_CHECKOUT_MODE=off` par défaut).
 
 Rien à installer sur le PC : la Stripe CLI tourne dans Docker (service optionnel `stripe-cli`, profil `stripe`, jamais lancé par `make up`).
 
