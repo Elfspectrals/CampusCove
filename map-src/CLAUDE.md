@@ -85,6 +85,7 @@ Each line is a standing constraint. The full story and status are in `.claude/ru
 - **Smooth flat textures on AI models (2026-11-19).** A `make model` asset is projected through the palette path (`import_ai_model(..., palette=4..8)`), never the raw concept image with its painted shading. Render and check before installing.
 - **AI or builder, said up front (2026-11-09).** `make model` is for rich organic shapes. Thin, flat or simple parts and every building piece come from shared builders. Each piece of a plan is labelled with its source and a one-line reason.
 - **Everything is made locally (2026-11-10).** No bought pack, no paid or cloud tool, no hand rigging, no hand keying. `make model` runs on this machine only.
+- **A reference before every asset (2026-12-07).** Before building or generating an asset, find a reference model or picture on Fab, Sketchfab or a similar library. Free references only, whatever their licence: a reference is looked at, never shipped. With no reference found, stop and tell the user, who will look for one. Reason: a reference gives a better result than a description alone.
 - **Concept images before a new look (2026-11-17).** Four or five generated directions in `docs/mockups/<topic>/`; the user picks from pictures. Favour tintable, selectable variants over one fixed look.
 - **A new zone starts with an artifact (`global.md`).** No script or asset before an explicit go.
 - **A zone ships with its pack and a first dressing (2026-11-10).** The dressing goes in the zone file, never in the build script; the user reworks it in the editor.
@@ -119,6 +120,7 @@ Material prefixes: `IN_` interior, `EX_` exterior, `DC_` decor, `TW_` town.
 
 - Never copy a mesh, texture or material from a reference, a store asset or another game.
 - Never buy or import an asset pack.
+- Never build or generate an asset without a reference.
 - Never use `make model` for clothes, building pieces or thin, flat, simple parts.
 - Never bake clothes into an NPC or a character.
 - Never ship a second model of the same object, or a new model for a colour or material variant.
@@ -142,6 +144,7 @@ Material prefixes: `IN_` interior, `EX_` exterior, `DC_` decor, `TW_` town.
 | `apocalypse_free.blend` (given by the user, not in the repository) | Simple clean head, drawn face, hair as big volumes | Licence unknown: inspiration only, no mesh copied |
 | Quaternius animal packs, `docs/quaternius/` | Animal skeletons and clips | CC0; our own mesh on their rig |
 | `DA3D/` (a town model from Fab comes next) | Next art direction: map, buildings, lights, mood | Inspiration only; store assets may not be redistributed |
+| Fab, Sketchfab and similar free libraries | A reference for each new asset | Free only, any licence; looked at, never shipped; files stay in `DA3D/` |
 | `houses/house_01/preview.png`, `decor/wooden_chair/preview.png` | In-house reference for an exterior and a piece of furniture | None |
 | `docs/research/luxury-suburban-houses` | Cove Heights houses | Research notes |
 | `docs/mockups/robot-concepts/` | The five sport robot directions | Our own concept images |
