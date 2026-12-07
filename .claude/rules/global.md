@@ -28,7 +28,7 @@ Shops show no price tag, tag post or prompt bubble over an item (decided 2026-11
 
 ## New assets
 
-Before planning a new asset that holds items or a new plant, even from a zone file or game code, follow "Variety before building" in `.claude/rules/assets.md`: variety plan, product questions, explicit validation, then build.
+Before planning a new asset that holds items or a new plant, even from a zone file or game code, follow "Variety before building" in `map-src/CLAUDE.md`: variety plan, product questions, explicit validation, then build.
 
 ## New zones: artifact first (hard rule)
 
