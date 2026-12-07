@@ -58,7 +58,7 @@ node front/scripts/optimize-assets.mjs animals <clé>
 
 ## Pack de la ferme
 
-Règle `.claude/rules/assets.md` : un lieu arrive avec ses propres assets, même non vendus.
+Règle `map-src/CLAUDE.md` : un lieu arrive avec ses propres assets, même non vendus.
 
 | Bloc | Contenu | Source |
 |---|---|---|

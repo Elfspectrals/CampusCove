@@ -234,7 +234,7 @@ serveur temps réel ; redémarrer le serveur temps réel après les avoir dépla
 | Besoin | Commande | Puis |
 |---|---|---|
 | Nouvelle texture | `make texture "a red brick wall" [TILE=2.0] [CATEGORY=stone] [PARTS=bricks,mortar]` | Elle apparaît dans les listes de textures |
-| Nouveau décor IA | `make model "a wooden lantern" [HEIGHT=1.2] [TRIS=400] [PARTS=…]` | Copier `model.glb`, `collision.json`, `parts.json` et `parts_*.png` dans `decor/<clé>/`, ajouter la clé à `decor/categories.json` (règle dans `.claude/rules/assets.md`) |
+| Nouveau décor IA | `make model "a wooden lantern" [HEIGHT=1.2] [TRIS=400] [PARTS=…]` | Copier `model.glb`, `collision.json`, `parts.json` et `parts_*.png` dans `decor/<clé>/`, ajouter la clé à `decor/categories.json` (règle dans `map-src/CLAUDE.md`) |
 | Texture ou décor modifié à la main | `make texture-parts` | Régénère les types de toute la bibliothèque, garde les noms déjà donnés |
 | Textures extraites des GLB existants | `node front/scripts/extract-textures.mjs` | Recopie les 30 matières de base du mall et des intérieurs, puis lancer `make texture-parts` |
 
