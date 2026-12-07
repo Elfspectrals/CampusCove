@@ -1,3 +1,4 @@
+import type { NpcClip } from '../game/npcBehavior/npcBehavior'
 import type { QuizChoice, QuizRankingEntry, QuizText } from '../game/pub/quiz'
 
 export interface RemoteUserPayload {
@@ -815,6 +816,21 @@ export interface CashBagErrorPayload {
   code: string
 }
 
+/** A behavior-tree NPC driven by the socket (docs/NPC_BEHAVIOR.md). Positions are feet, not eyes. */
+export interface NpcStatePayload {
+  id: string
+  x: number
+  y: number
+  z: number
+  ry: number
+  clip: NpcClip
+  clipSeq: number
+  move: { x: number; y: number; z: number; ms: number } | null
+  say: string | null
+  /** Item a shopper carries from a shelf to the checkout (`code` + model `key`, as on the shelf). */
+  held: { code: string; key: string } | null
+}
+
 export interface StorageLotContent {
   code: string
   name: string
@@ -908,13 +924,23 @@ export interface TennisBall {
   vy: number
   vz: number
   t: number
+  keep: number
+  restitution: number
 }
 
 export type TennisTiming = 'smash' | 'perfect' | 'good' | 'early' | 'late'
 
+export type TennisStroke = 'topspin' | 'slice' | 'flat' | 'lob' | 'drop'
+
 export interface TennisShot {
   sessionId: string
   timing: TennisTiming
+  kind: 'drive' | 'special' | TennisStroke
+  knocked: boolean
+}
+
+export interface TennisKnockedPayload {
+  until: number
 }
 
 export interface TennisStrokePayload {
@@ -954,6 +980,8 @@ export interface TennisStatePayload {
   pointWinner: TennisTeam | null
   winner: TennisTeam | null
   players: { sessionId: string; team: TennisTeam }[]
+  rules: 'classic' | 'cove'
+  gauges: Record<string, number> | null
   serverNow: number
 }
 

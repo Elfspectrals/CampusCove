@@ -97,6 +97,7 @@ import type {
   StorageOpenedPayload,
   StorageSalePayload,
   CashBagPickedPayload,
+  NpcStatePayload,
   WantedPayload,
   JailStatePayload,
   JailReleasedPayload,
@@ -123,6 +124,7 @@ import type {
   GymEventPayload,
   GymStatePayload,
   TennisFreePayload,
+  TennisKnockedPayload,
   TennisStrokePayload,
   TennisStatePayload,
   SkateBalancePayload,
@@ -315,6 +317,10 @@ export interface GameRealtimeDeps {
     onToken: (payload: VoiceTokenPayload) => void
     disconnect: () => Promise<void>
   }
+  npcs: {
+    onSnapshot: (payload: { npcs?: NpcStatePayload[] }) => void
+    onState: (state: NpcStatePayload) => void
+  }
   storageAuction: {
     onSale: (data: StorageSalePayload) => void
     onSoon: () => void
@@ -362,6 +368,7 @@ export interface GameRealtimeDeps {
     onRoomJoined: () => void
     onTennisState: (data: TennisStatePayload) => void
     onTennisFree: (data: TennisFreePayload) => void
+    onTennisKnocked: (data: TennisKnockedPayload) => void
     onRunState: (data: SportsRunStatePayload) => void
     onRunResult: (data: SportsRunResultPayload) => void
   }
@@ -402,6 +409,7 @@ export interface GameRealtimeDeps {
     onHit: (data: BoxingHitPayload, mySessionId: string) => void
     onDodged: (data: BoxingDodgedPayload) => void
     onTired: () => void
+    onEarly: () => void
     onBagHit: (data: BoxingBagHitPayload) => void
     onBagRound: (data: BoxingBagRoundPayload) => void
     onBagEnd: (data: BoxingBagEndPayload, mySessionId: string) => void
@@ -658,6 +666,8 @@ export function useGameRealtime(deps: GameRealtimeDeps) {
     room.onMessage('zone_sell_error', (data: ZoneSellErrorPayload) => deps.zoneBuyers.onError(data))
     room.onMessage('atm_done', (data: AtmDonePayload) => deps.atm.onDone(data))
     room.onMessage('atm_error', (data: AtmErrorPayload) => deps.atm.onError(data))
+    room.onMessage('npcs', (data: { npcs?: NpcStatePayload[] }) => deps.npcs.onSnapshot(data))
+    room.onMessage('npc_state', (data: NpcStatePayload) => deps.npcs.onState(data))
     room.onMessage('storage_sale', (data: StorageSalePayload) => deps.storageAuction.onSale(data))
     room.onMessage('storage_sale_soon', () => deps.storageAuction.onSoon())
     room.onMessage('storage_sale_started', (data: { count: number }) => deps.storageAuction.onStarted(data))
@@ -718,6 +728,7 @@ export function useGameRealtime(deps: GameRealtimeDeps) {
     room.onMessage('gym_error', (data: GymErrorPayload) => deps.gym.onError(data))
     room.onMessage('tennis_state', (data: TennisStatePayload) => deps.sports.onTennisState(data))
     room.onMessage('tennis_free', (data: TennisFreePayload) => deps.sports.onTennisFree(data))
+    room.onMessage('tennis_knocked', (data: TennisKnockedPayload) => deps.sports.onTennisKnocked(data))
     room.onMessage('tennis_stroke', (data: TennisStrokePayload) => {
       if (data.sessionId !== room.sessionId) remotes.tennisStroke(data.sessionId, data.stroke)
     })
@@ -771,7 +782,7 @@ export function useGameRealtime(deps: GameRealtimeDeps) {
       deps.boxing.onState(data)
     })
     room.onMessage('boxing_hit', (data: BoxingHitPayload) => {
-      avatarsOf(data.sessionId).boxerShot(data.sessionId, punchClip(data.kind))
+      avatarsOf(data.sessionId).boxerShot(data.sessionId, punchClip(data.kind), data.cancel)
       if (data.outcome === 'landed' && data.targetSessionId !== room.sessionId) {
         const from = remotes.positionOf(data.sessionId)
         const to = remotes.positionOf(data.targetSessionId)
@@ -791,6 +802,7 @@ export function useGameRealtime(deps: GameRealtimeDeps) {
       deps.boxing.onDodged(data)
     })
     room.onMessage('boxing_tired', () => deps.boxing.onTired())
+    room.onMessage('boxing_early', () => deps.boxing.onEarly())
     room.onMessage('figure_start', (data: FigureStartPayload) => deps.figure.onStart(data))
     room.onMessage('figure_state', (data: FigureStatePayload) => deps.figure.onState(data))
     room.onMessage('figure_event', (data: FigureEventPayload) => deps.figure.onEvent(data))

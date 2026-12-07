@@ -177,6 +177,7 @@ export function useMallCellTemplates(deps: MallCellTemplatesDeps) {
       inStore: () => currentStoreKey.value === key,
       store: {
         key,
+        name: template.name,
         layout,
         modelUrl: (display) => itemModelUrl(display),
         ...(vendor ? { clerkColors: npcColors(vendor), clerkOutfit: vendor.outfit, clerkBrighten: false } : {}),

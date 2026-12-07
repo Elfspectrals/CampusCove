@@ -65,7 +65,8 @@ import GameQuiz from '../components/game/GameQuiz.vue'
 import GameMeterShot from '../components/game/GameMeterShot.vue'
 import GameMinimap from '../components/game/GameMinimap.vue'
 import GameDarts from '../components/game/GameDarts.vue'
-import GameBasketCheckout from '../components/game/GameBasketCheckout.vue'
+import GameCartButton from '../components/game/GameCartButton.vue'
+import GameShopCart from '../components/game/GameShopCart.vue'
 import GameCharacterCreator from '../components/game/GameCharacterCreator.vue'
 import GameWardrobe from '../components/game/GameWardrobe.vue'
 import GameSurvivalEffects from '../components/game/GameSurvivalEffects.vue'
@@ -146,7 +147,9 @@ import GamePlayerList from '../components/game/GamePlayerList.vue'
 import GameTasksPanel from '../components/game/GameTasksPanel.vue'
 import { useFarm } from '../composables/game/useFarm'
 import { useMallCellTemplates, type CellStoreEntry } from '../composables/game/useMallCellTemplates'
+import { useShopCart } from '../composables/game/useShopCart'
 import { useZoneDecor } from '../composables/game/useZoneDecor'
+import { useNpcBrains } from '../composables/game/useNpcBrains'
 import { usePub } from '../composables/game/usePub'
 import { usePubChallenge } from '../composables/game/usePubChallenge'
 import { usePubGames } from '../composables/game/usePubGames'
@@ -329,13 +332,15 @@ const {
   onQuickWear: (slotIndex) => void wardrobeRef.value?.wearFromSlot(slotIndex),
 })
 
-// ---------------------------------------------------------------- stores: Cove Home (click to buy), the mall's shops (basket paid at the cashier), Cove Threads, Northline and Summit (basket)
+// ---------------------------------------------------------------- stores: Cove Home (click to buy), shops with a cashier (one cart, each shop paid at its own cashier)
 
-/** The mall stores sell through a basket: the cashier prompt needs the canvas, paying refreshes the inventory. */
+/** One cart for every shop with a cashier; the cashier prompt needs the canvas, paying refreshes the inventory. */
+const cart = useShopCart()
 const mallStoreDeps = {
   getCamera,
   myPosition,
   canvasRef,
+  cart,
   promptsHidden: () => inventoryOpen.value,
   onPurchased: () => refreshOwnedItems(),
 }
@@ -353,6 +358,7 @@ const zoneDecor = useZoneDecor({
   },
   npcSpeed: (npc) => storageWarehouse.npcSpeed(npc),
 })
+const npcBrains = useNpcBrains({ driveNpc: zoneDecor.driveNpc, releaseNpc: zoneDecor.releaseNpc })
 const activeFurniture = computed(() => {
   const keys = [mallCellTemplates.currentStoreKey.value, zoneDecor.currentStoreKey.value]
   return keys.map((key) => furnitureStores.find((s) => s.key === key)).find((store) => store !== undefined) ?? null
@@ -377,16 +383,12 @@ function onOutfit(change: { state: CharacterCosmeticsState; returnedCode: string
   if (change.returnedCode && change.toSlot !== null) placeInSlot(change.returnedCode, change.toSlot, change.wornCode)
   refreshOwnedItems()
 }
-/** The store whose basket the HUD shows: a clothing store, or a mall store that pays at its counter. */
-const basketStore = computed(() => (activeFurniture.value?.store.hasCounter.value ? activeFurniture.value.store : null))
-const basketTitle = computed(() => activeFurniture.value?.brand ?? '')
-const basketItems = computed(() => basketStore.value?.basket.value ?? [])
-const basketTotal = computed(() => basketStore.value?.basketTotal.value ?? 0)
-const checkoutOpen = computed(() => furnitureStores.some((s) => s.store.checkoutOpen.value))
-const basketPaying = computed(() => basketStore.value?.paying.value ?? false)
-const basketFeedback = computed(() => basketStore.value?.feedback.value ?? null)
-const counterPrompt = computed(() => basketStore.value?.counterPrompt.value ?? null)
-watch(checkoutOpen, (open) => {
+/** The store the player is in, when it sells through the cart (it has a cashier). */
+const cartStore = computed(() => (activeFurniture.value?.store.hasCounter.value ? activeFurniture.value.store : null))
+const counterPrompt = computed(() => cartStore.value?.counterPrompt.value ?? null)
+const cartOpen = cart.open
+const cartNoticeText = computed(() => (cart.notice.value ? { kind: cart.notice.value.kind, text: t(cart.notice.value.key, cart.notice.value.params ?? {}) } : null))
+watch(cartOpen, (open) => {
   if (!open && !document.pointerLockElement) requestPointerLock()
 })
 const storeShop = useShopPurchase()
@@ -977,7 +979,6 @@ const tennis = useTennis({
     realtime.ownAvatar.setTennis(me, holding)
   },
   remoteSessions: () => realtime.remotePlayers().map((p) => p.sessionId),
-  remotePosition: (sessionId) => realtime.remotePosition(sessionId),
 })
 const { hud: tennisHud, cue: tennisCue, call: tennisCall, timing: tennisTiming, freePlay: tennisFreePlay } = tennis
 const poolRace = usePoolRace({
@@ -1094,6 +1095,7 @@ const boxing = useBoxing({
   playOn: (sound, object) => sfx.playOn(sound, object),
   say: (text) => survival.say(text),
   tiredText: () => t('sports.boxing.tired'),
+  earlyText: () => t('sports.boxing.early'),
   noGlovesText: () => t('sports.boxing.noGloves'),
   comboName: (id) => t(`sports.boxing.combo.${id}`),
   myPosition,
@@ -1202,7 +1204,7 @@ const interactions = useInteractionTargets({
   myPosition,
   getCamera,
   canvasRef,
-  promptsHidden: () => inventoryOpen.value || housing.claimInFlight.value || lockpickOpen.value,
+  promptsHidden: () => inventoryOpen.value || cart.open.value || housing.claimInFlight.value || lockpickOpen.value,
   housingUnits: housing.units,
   nearbyHousingUnit: housing.nearbyUnit,
   housingActionFor: housing.actionFor,
@@ -1223,7 +1225,7 @@ const interactions = useInteractionTargets({
   onFishingSpot: () => window.alert('implement pechee'),
   aimsAtStoreItem: () => storeTarget.value !== null,
   onStoreTarget: () => {
-    if (activeFurniture.value?.store.hasCounter.value) activeFurniture.value.store.toggleTarget(useWithShift)
+    if (activeFurniture.value?.store.hasCounter.value) activeFurniture.value.store.addTarget(useWithShift)
     else openStorePurchase()
   },
   sources: [townBus.source, pub.source, pubQuiz.source, pubChallenge.source, pubGames.source, seats.source, orchard.source, farm.source, zoneBuyers.source, atm.source, storage.source, respawnBed.source, cashBags.source, storageAuction.source, jailCell.source, police.source, pickpocket.source, market.source, sportsPass.source, sportsSignup.source, tennis.source, climbing.source, climbingBoard.source],
@@ -1517,6 +1519,7 @@ const minimap = useMinimap({
   buildingKey: () => currentHouseKey.value,
 })
 const mapKey = computed(() => actionKeyLabels('map')[0] ?? 'M')
+const cartKey = computed(() => actionKeyLabels('cart')[0] ?? 'U')
 const gps = useGps({
   markers: () => minimap.markers.value,
   atms: () => zoneDecor.atms.value,
@@ -1693,7 +1696,7 @@ const pauseMenuOpen = computed(
     !pointerLocked.value &&
     !inventoryOpen.value &&
     !switchingRoom.value &&
-    !checkoutOpen.value &&
+    !cartOpen.value &&
     !tradeWindowOpen.value &&
     !pubUiOpen.value &&
     !zoneBuyerOpen.value &&
@@ -1755,6 +1758,7 @@ function handleExtraKeyDown(e: KeyboardEvent): boolean {
   if (pubSecretOpen.value || pubGamesOpen.value) return true
   if (dance.onKeyDown(e)) return true
   if (figure.onKeyDown(e)) return true
+  if (tennis.onKeyDown(e)) return true
   if (emoteWheel.onKeyDown(e)) return true
   if (pubQuiz.onKeyDown(e)) return true
   // Y / N answer a Drink Fast challenge
@@ -1780,6 +1784,11 @@ function handleExtraKeyDown(e: KeyboardEvent): boolean {
   if (runUseOrPunch(e.code, e.repeat, e.shiftKey)) return true
   if (matches('characterEditor', e.code) && !e.repeat) {
     void openCharacterEditor()
+    return true
+  }
+  if (matches('cart', e.code) && !e.repeat) {
+    e.preventDefault()
+    if (!furnitureStores.some((s) => s.store.tryOpenCheckout())) cart.openCart()
     return true
   }
   if (matches('playerList', e.code) && !e.repeat) {
@@ -1881,7 +1890,7 @@ const movement = useGameMovement({
     return pointerLocked.value && runUseOrPunch(mouseButtonCode(e.button), false, e.shiftKey)
   },
   speedFactor: () => survival.speedFactor() * intoxication.walkFactor() * gymMatch.speedFactor() * (adminWatch.hasMyPower('speed') ? SPEED_POWER_FACTOR : 1),
-  movementLocked: () => seats.seated.value || townBus.riding.value || police.cuffedBy.value !== null || adminWatch.hasMyPower('freeze') || gymMatch.down() || boxing.stunned() || runningRace.racing.value || dancing.value || figureActive.value || climbingNow.value || poolRace.locked.value || tennis.serving(),
+  movementLocked: () => seats.seated.value || townBus.riding.value || police.cuffedBy.value !== null || adminWatch.hasMyPower('freeze') || gymMatch.down() || boxing.stunned() || runningRace.racing.value || dancing.value || figureActive.value || climbingNow.value || poolRace.locked.value || tennis.serving() || tennis.swinging() || tennis.knocked(),
   flying: () => adminWatch.hasMyPower('fly'),
   afterCameraPlaced: (camera, dt) => {
     intoxication.applyToCamera(camera, dt)
@@ -1890,7 +1899,6 @@ const movement = useGameMovement({
   lockedLook: sportsCamera.lockedLook,
   moveFrameYaw: sportsCamera.moveFrameYaw,
   faceSpot: gymMatch.faceSpot,
-  autoRun: tennis.autoRun,
   skate: skating.step,
   cameraRoll: skating.cameraRoll,
   afterSkate: skating.afterMove,
@@ -1907,6 +1915,7 @@ const movement = useGameMovement({
     placement.tick(dt)
     mallCellTemplates.tick(dt, myPosition)
     zoneDecor.tick(dt, myPosition)
+    npcBrains.tick(dt)
     marketCrowd.tick(dt)
     skating.tick()
     cashBags.tick(dt)
@@ -2079,6 +2088,7 @@ const realtime = useGameRealtime({
   bed: respawnBed.handlers,
   market: { ...marketStalls.handlers, ...market.handlers },
   cashBags: cashBags.handlers,
+  npcs: npcBrains.handlers,
   jail: { ...jail.handlers, onTray: jailCell.onTray },
   police: police.handlers,
   gearRental: gearRental.handlers,
@@ -2100,6 +2110,7 @@ const realtime = useGameRealtime({
     onRunResult: runningRace.onResult,
     onTennisState: tennis.handlers.onState,
     onTennisFree: tennis.handlers.onFree,
+    onTennisKnocked: tennis.handlers.onKnocked,
   },
   gym: gymMatch.handlers,
   dance: dance.handlers,
@@ -2404,11 +2415,11 @@ const crosshairClass = computed(() => {
       <span class="text-sun">{{ storeBrand }}</span> · {{ storeDepartment }}
     </div>
     <GameStoreItemCard
-      v-if="storeTarget && !inventoryOpen"
+      v-if="storeTarget && !inventoryOpen && !cartOpen"
       :target="storeTarget"
-      :feedback="storeFeedback"
+      :feedback="cartStore ? cartNoticeText : storeFeedback"
       :brand="storeBrand"
-      :basket="activeFurniture?.store.hasCounter.value"
+      :cart="cartStore !== null"
     />
     <p
       v-else-if="activeFurniture && storeFeedback && !inventoryOpen"
@@ -2500,8 +2511,11 @@ const crosshairClass = computed(() => {
       @saved="onCharacterSaved"
       @close="closeCharacterEditor"
     />
-    <div v-show="pointerLocked" class="absolute right-3 top-3 z-10">
+    <!-- z-[21]: the cart button stays clickable above the pause screen (z-20), where the cursor is free -->
+    <div class="absolute right-3 top-3 z-[21] flex items-center gap-2">
+      <GameCartButton v-if="cart.count.value > 0 && !cartOpen" :count="cart.count.value" :key-label="cartKey" @open="cart.openCart()" />
       <button
+        v-show="pointerLocked"
         type="button"
         class="cc-hud inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-extrabold text-fog transition hover:border-coral/70 hover:text-coral"
         @click="logout"
@@ -2516,28 +2530,30 @@ const crosshairClass = computed(() => {
       {{ placementHelp }}
     </p>
     <div
-      v-if="basketStore && !inventoryOpen"
+      v-if="cartStore && cart.count.value > 0 && !inventoryOpen && !storeDepartment"
       class="cc-hud pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 px-4 py-1.5 font-display text-xs uppercase tracking-[0.2em] text-fog"
     >
-      <span class="text-sun">{{ basketTitle }}</span> · Basket {{ basketItems.length }} · {{ basketTotal }} coins
+      <span class="text-sun">{{ t('cart.chip', { n: cart.count.value, total: cart.total.value }) }}</span>
     </div>
     <p
-      v-if="basketStore && basketFeedback && !inventoryOpen && !checkoutOpen && !storeTarget"
+      v-if="cartStore && cartNoticeText && !inventoryOpen && !cartOpen && !storeTarget"
       class="cc-hud pointer-events-none absolute bottom-24 right-3 z-20 max-w-xs px-3 py-2 text-xs font-bold"
-      :class="basketFeedback.kind === 'success' ? 'text-mint' : 'text-coral'"
+      :class="cartNoticeText.kind === 'success' ? 'text-mint' : 'text-coral'"
     >
-      {{ basketFeedback.text }}
+      {{ cartNoticeText.text }}
     </p>
-    <GameBasketCheckout
-      v-if="checkoutOpen"
-      :title="basketTitle"
-      :items="basketItems"
-      :total="basketTotal"
-      :paying="basketPaying"
-      :feedback="basketFeedback"
-      @pay="basketStore?.pay()"
-      @remove="(item) => basketStore?.removeFromBasket(item)"
-      @close="basketStore?.closeCheckout()"
+    <GameShopCart
+      v-if="cartOpen"
+      :shops="cart.shops.value"
+      :count="cart.count.value"
+      :total="cart.total.value"
+      :payable-shop="cart.payableShop.value"
+      :paying-shop="cart.payingShop.value"
+      :notice="cart.notice.value"
+      @set-quantity="cart.setQuantity"
+      @remove="cart.remove"
+      @pay="cart.payAtCounter()"
+      @close="cart.close()"
     />
     <p
       v-if="tradeIncoming && !watchMenuOpen"

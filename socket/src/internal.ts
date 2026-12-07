@@ -5,6 +5,7 @@ import { createEndpoint, createRouter, matchMaker } from 'colyseus'
 import { REALTIME_SHARED_SECRET } from './config.ts'
 import { parseTaskTierReached, type TaskTierReached } from './tasks.ts'
 import { parseTutorialChange, type TutorialChange } from './tutorial.ts'
+import type { NpcDebug } from './npcBrain.ts'
 
 interface HousingAware {
   onHousingChanged(): Promise<void>
@@ -14,8 +15,16 @@ interface BanAware {
   onIpBanned(ip: string): void
 }
 
+interface AccessAware {
+  onAccountAccessChanged(accountId: number): void
+}
+
 interface TaskAware {
   onTaskTierReached(reached: TaskTierReached): void
+}
+
+interface NpcDebugAware {
+  npcs: { debug(): NpcDebug[] }
 }
 
 interface TutorialAware {
@@ -52,6 +61,18 @@ const ipBanned = createEndpoint('/internal/ip-banned', { method: 'POST' }, async
   return Response.json({ ok: true })
 })
 
+const accountAccessChanged = createEndpoint('/internal/account-access-changed', { method: 'POST' }, async (ctx) => {
+  if (!isRealtimeSecret(ctx.request?.headers.get('x-realtime-secret') ?? null)) throw ctx.error(403)
+  const accountId = (ctx.body as { accountId?: unknown } | undefined)?.accountId
+  if (typeof accountId !== 'number' || !Number.isInteger(accountId) || accountId <= 0) throw ctx.error(422)
+  const rooms = await matchMaker.query({ name: 'city' })
+  for (const cached of rooms) {
+    const room = matchMaker.getLocalRoomById(cached.roomId) as unknown as AccessAware | undefined
+    room?.onAccountAccessChanged(accountId)
+  }
+  return Response.json({ ok: true })
+})
+
 const taskTierReached = createEndpoint('/internal/task-tier-reached', { method: 'POST' }, async (ctx) => {
   if (!isRealtimeSecret(ctx.request?.headers.get('x-realtime-secret') ?? null)) throw ctx.error(403)
   const reached = parseTaskTierReached(ctx.body)
@@ -76,4 +97,14 @@ const tutorialChanged = createEndpoint('/internal/tutorial-changed', { method: '
   return Response.json({ ok: true })
 })
 
-export const internalRoutes = createRouter({ housingChanged, ipBanned, taskTierReached, tutorialChanged })
+const npcDebug = createEndpoint('/internal/npc-debug', { method: 'GET' }, async (ctx) => {
+  if (!isRealtimeSecret(ctx.request?.headers.get('x-realtime-secret') ?? null)) throw ctx.error(403)
+  const rooms = await matchMaker.query({ name: 'city' })
+  const instances = rooms.flatMap((cached) => {
+    const room = matchMaker.getLocalRoomById(cached.roomId) as unknown as NpcDebugAware | undefined
+    return room ? [{ roomId: cached.roomId, npcs: room.npcs.debug() }] : []
+  })
+  return Response.json({ now: Date.now(), instances })
+})
+
+export const internalRoutes = createRouter({ housingChanged, ipBanned, accountAccessChanged, taskTierReached, tutorialChanged, npcDebug })

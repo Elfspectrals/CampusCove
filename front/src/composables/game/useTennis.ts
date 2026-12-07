@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, type Ref, type ShallowRef } from 'vue'
 import type { Room } from '@colyseus/sdk'
 import * as THREE from 'three'
+import { matches } from '../../config/keybindings'
 import { isAimingAtNpc } from '../../game/pub/npcAim'
 import {
   BALL_BASKETS,
@@ -8,8 +9,9 @@ import {
   TENNIS_BALL_LOAN,
   TENNIS_CALL_MS,
   TENNIS_COURTS,
+  pressSpecial,
+  stillArmed,
   TENNIS_END_SHOWN_MS,
-  TENNIS_AUTO_RUN_SHARE,
   TENNIS_DOUBLES_HALF_WIDTH,
   TENNIS_HALF_LENGTH,
   TENNIS_NET_Z,
@@ -20,6 +22,7 @@ import {
   defaultAim,
   freeCourtAt,
   chargeFill,
+  swingClick,
   highBall,
   inPlace,
   interceptSpot,
@@ -28,9 +31,7 @@ import {
   markOpacity,
   markYaw,
   myTeam,
-  recoverySpot,
   serveRing,
-  runStep,
   sideAt,
   swingFor,
   swingRing,
@@ -40,14 +41,19 @@ import {
   type Spot,
   type TennisSwing,
 } from '../../game/sports/tennis'
-import { WALK_SPEED } from '../../game/gameRoomConstants'
 import type { SportsView } from '../../game/camera/sportsCamera'
 import { hasSportsLoan } from '../../game/sports/sportsLoans'
-import type { TennisBall, TennisFreePayload, TennisShot, TennisStatePayload, TennisTeam, TennisTiming } from '../../types/gameRealtime'
+import type { TennisBall, TennisFreePayload, TennisKnockedPayload, TennisShot, TennisStatePayload, TennisStroke, TennisTeam, TennisTiming } from '../../types/gameRealtime'
 import type { InteractionSource, ScreenPrompt } from './useInteractionTargets'
 
 const BALL_RADIUS_SHOWN = 0.05
 const BALL_COLOR = 0xd8f04a
+const SPECIAL_BALL_COLOR = 0xff7a1a
+const COVE_KEYS = [
+  ['sportsThrough', 'flat'],
+  ['sportsTackle', 'lob'],
+  ['sportsJockey', 'drop'],
+] as const
 const LEFT_BUTTON = 0
 const RIGHT_BUTTON = 2
 const PROMPT_HEIGHT = 1.2
@@ -88,6 +94,9 @@ export interface TennisHud {
   tossing: boolean
   pointWinner: TennisTeam | null
   winner: TennisTeam | null
+  gauge: number | null
+  armed: boolean
+  knocked: boolean
 }
 
 interface Stance {
@@ -114,7 +123,6 @@ export interface TennisDeps {
   setRemoteRacket: (sessionId: string, holding: boolean) => void
   setOwnRacket: (holding: boolean) => void
   remoteSessions: () => readonly string[]
-  remotePosition: (sessionId: string) => { x: number; z: number } | null
 }
 
 interface OutMark {
@@ -170,7 +178,7 @@ function newShadowMesh(): THREE.Mesh {
   return mesh
 }
 
-function newBallMesh(): THREE.Mesh {
+function newBallMesh(): THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS_SHOWN, 12, 8), new THREE.MeshStandardMaterial({ color: BALL_COLOR, roughness: 0.6 }))
   mesh.visible = false
   return mesh
@@ -208,6 +216,10 @@ export function useTennis(deps: TennisDeps) {
   let aimSide: TennisTeam | null = null
   let freeSide: { court: string; team: TennisTeam } | null = null
   let ownRacket = false
+  let swingUntil = 0
+  let nextClickAt = 0
+  let knockedUntil = 0
+  const armed = ref(false)
 
   function mySessionId(): string | null {
     return deps.gameRoomRef.value?.sessionId ?? null
@@ -265,6 +277,7 @@ export function useTennis(deps: TennisDeps) {
     const before = state.value?.venue === data.venue ? state.value : undefined
     clockOffset.value = data.serverNow - Date.now()
     state.value = data
+    matchBall.material.color.setHex(data.shot?.kind === 'special' ? SPECIAL_BALL_COLOR : BALL_COLOR)
     if (data.phase === 'ended') endedAt.value = Date.now()
     struck(before ?? undefined, data, matchBall)
     if (before?.phase !== 'point') announce(data.venue, data.call, data.ball, matchBall)
@@ -308,18 +321,64 @@ export function useTennis(deps: TennisDeps) {
     return { team: sideAt(deps.myPosition.z), court: { cx: court.cx, netZ: TENNIS_NET_Z }, serving, ball: freeBalls.get(court.id)! }
   }
 
-  function onPointerDown(e: MouseEvent): boolean {
+  function coveMatch(): TennisStatePayload | null {
+    const s = playing()
+    return s?.rules === 'cove' ? s : null
+  }
+
+  function myGauge(s: TennisStatePayload): number | null {
+    const me = mySessionId()
+    return s.gauges && me !== null ? (s.gauges[me] ?? null) : null
+  }
+
+  function swingWith(lob: boolean, stroke: TennisStroke | null): boolean {
     const room = deps.gameRoomRef.value
-    const camera = deps.getCamera()
-    if (!room || !camera || !deps.pointerLocked() || (e.button !== LEFT_BUTTON && e.button !== RIGHT_BUTTON)) return false
     const shot = swing()
     const here = stance()
-    if (!shot || !here) return false
+    if (!room || !deps.getCamera() || !shot || !here) return false
     const target = aimFor(here)
-    const lob = e.button === RIGHT_BUTTON
-    room.send('tennis_hit', { aimX: target.x, aimZ: target.z, lob })
+    const serverMs = Date.now() + clockOffset.value
+    if (serverMs >= nextClickAt) {
+      const click = swingClick(shot.serving ? null : incoming(here), here.team, deps.myPosition, serverMs, here.match !== null)
+      nextClickAt = serverMs + click.recoveryMs
+      swingUntil = click.rootUntil ?? swingUntil
+    }
+    if (stroke) {
+      room.send('tennis_hit', { aimX: target.x, aimZ: target.z, stroke, special: armed.value && !shot.serving })
+    } else {
+      room.send('tennis_hit', { aimX: target.x, aimZ: target.z, lob })
+    }
     deps.onSwing(swingFor(shot.serving, lob, shot.team, deps.myPosition, shot.ball.visible ? shot.ball.position.x : null))
     return true
+  }
+
+  function onPointerDown(e: MouseEvent): boolean {
+    if (!deps.pointerLocked() || (e.button !== LEFT_BUTTON && e.button !== RIGHT_BUTTON)) return false
+    if (coveMatch()) return swingWith(false, e.button === RIGHT_BUTTON ? 'slice' : 'topspin')
+    return swingWith(e.button === RIGHT_BUTTON, null)
+  }
+
+  function onKeyDown(e: KeyboardEvent): boolean {
+    const s = coveMatch()
+    if (!s || !deps.pointerLocked()) return false
+    if (matches('jump', e.code)) {
+      const next = pressSpecial(myGauge(s), armed.value)
+      if (next === null) return false
+      if (!e.repeat) armed.value = next
+      return true
+    }
+    const stroke = COVE_KEYS.find(([action]) => matches(action, e.code))?.[1]
+    if (!stroke) return false
+    if (!e.repeat) swingWith(stroke === 'lob', stroke)
+    return true
+  }
+
+  function onKnocked(data: TennisKnockedPayload): void {
+    knockedUntil = data.until
+  }
+
+  function knocked(): boolean {
+    return playing() !== null && Date.now() + clockOffset.value < knockedUntil
   }
 
   function stance(): Stance | null {
@@ -359,25 +418,6 @@ export function useTennis(deps: TennisDeps) {
     return rally ? { ...rally, netZ: TENNIS_NET_Z } : null
   }
 
-  function nearestOfMySide(here: Stance, spot: Spot): boolean {
-    if (!here.match) return true
-    const mine = Math.hypot(spot.x - deps.myPosition.x, spot.z - deps.myPosition.z)
-    return here.match.players.every((p) => {
-      if (p.team !== here.team || p.sessionId === mySessionId()) return true
-      const at = deps.remotePosition(p.sessionId)
-      return !at || Math.hypot(spot.x - at.x, spot.z - at.z) >= mine
-    })
-  }
-
-  function runTarget(): Spot | null {
-    const here = stance()
-    const play = here && incoming(here)
-    if (!here || !play || play.phase !== 'flight') return null
-    const spot = interceptSpot(play, here.team, Date.now() + clockOffset.value)
-    if (spot) return nearestOfMySide(here, spot) ? spot : null
-    return here.match ? recoverySpot(here.court, here.team, deps.myPosition) : null
-  }
-
   function serving(): boolean {
     const me = mySessionId()
     const s = playing()
@@ -385,9 +425,8 @@ export function useTennis(deps: TennisDeps) {
     return me !== null && [...free.value.values()].some((f) => f.phase === 'toss' && f.server === me)
   }
 
-  function autoRun(dt: number): { dx: number; dz: number } | null {
-    const spot = runTarget()
-    return spot ? runStep(deps.myPosition, spot, WALK_SPEED * TENNIS_AUTO_RUN_SHARE * dt) : null
+  function swinging(): boolean {
+    return stance() !== null && Date.now() + clockOffset.value < swingUntil
   }
 
   function placeGuides(): void {
@@ -512,6 +551,8 @@ export function useTennis(deps: TennisDeps) {
     if (state.value?.phase === 'ended' && now.value - endedAt.value > TENNIS_END_SHOWN_MS) state.value = null
     const serverMs = now.value + clockOffset.value
     placeBall(matchBall, state.value?.phase === 'ended' ? null : (state.value?.ball ?? null), serverMs)
+    const cove = coveMatch()
+    armed.value = stillArmed(armed.value, cove ? myGauge(cove) : null)
     for (const [court, mesh] of freeBalls) placeBall(mesh, free.value.get(court)?.ball ?? null, serverMs)
     const s = playing()
     const mine = s && myTeam(s, mySessionId())
@@ -539,9 +580,12 @@ export function useTennis(deps: TennisDeps) {
       tossing: s.phase === 'toss',
       pointWinner: s.pointWinner,
       winner: s.phase === 'ended' ? s.winner : null,
+      gauge: myGauge(s),
+      armed: armed.value,
+      knocked: now.value + clockOffset.value < knockedUntil,
     }
   })
   const call = computed<TennisCall>(() => (now.value < callUntil.value ? lastCall.value : null))
 
-  return { hud, cue, call, timing, freePlay, source, holdingRacket, onPointerDown, onMouseMove, cameraView, autoRun, serving, tick, handlers: { onState, onFree } }
+  return { hud, cue, call, timing, freePlay, source, holdingRacket, onPointerDown, onKeyDown, onMouseMove, cameraView, serving, swinging, knocked, tick, handlers: { onState, onFree, onKnocked } }
 }

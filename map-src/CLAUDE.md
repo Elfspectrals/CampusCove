@@ -52,6 +52,13 @@ Use the `blender-asset` skill. Every new or rebuilt 3D asset is assembled from r
   - The validated plan is saved in `design-plans/<asset>.md` (like `shelf-slots.md`) in the same change as the asset, so a later rebuild starts from it instead of asking again.
   - The questions happen in the main session before any work is handed to an agent, since agents cannot ask the user.
 
+## Rules: smooth textures on `make model` assets
+
+- Every model that comes from `make model` is built with the palette projection (`L.import_ai_model(..., palette=N)` in its build script, N = 4 to 8 colours; the silhouette `mask.png` comes from `ai_mask.py`), never with the raw concept image. The raw projection keeps the painted shading, noise, gradients and baked highlights of the picture, which reads as dirty patches in game and breaks the flat, soft look of the rest of the town.
+- After a build, render the pieces and look at them before installing: flat colour areas, no blotches, no fake depth painted on the surface. If a piece still shows depth or noise, lower N, or rework the colours, instead of shipping it.
+- Colour follows the material: metal pieces stay neutral grey (saturation 0.6, no tint), non-metal pieces (wood, plastic, paper, fabric) get a real colour, and the palette is lightened (`brightness`) when the concept image is dark or grey. Other colours of the same shape are variants, never separate models: one model with a named material, its `parts.json` and mask (`texture_parts.py model <decor folder> Box,Ribbon`), and one entry per colour in `variants.json` (`items.<key>.<variant>.<material>.parts` or `.color`). A zone item picks one with `"variant": "coral"` (the game recolours a copy of the material, see `createPropObject`; a unit test checks that every variant a zone names exists).
+- Anything with thin parts (chains, wire, rails) is built in pieces: the thin part from a builder, the body from `make model`, since the mesh reduction can loop forever on them. A `make model` clean-up that runs more than a few minutes is stuck: kill it and rebuild the piece in parts.
+
 ## Rules: `make model` inputs and outputs
 
 - Input: a prompt (`make model "a lantern"`) or the path of an image (`make model path/to/photo.png`, png, jpg, jpeg or webp, no space in the path). An image skips the concept step: it is padded to a square with a margin and resized to 1024 px in `ref.png`.
@@ -82,7 +89,6 @@ For animals, `make model ... VIEW=side CHECK=quadruped` (or `CHECK=biped`) also 
 Each line is a standing constraint. The full story and status are in `.claude/rules/roadmap.md` under the named section.
 
 - **Look.** Textured low-poly, simple shapes, slightly bevelled edges, soft pastel colours, base colour and roughness only (`docs/ASSETS_STYLE_GUIDE.md` §1). Believable, not goofy, not too colourful (2026-11-19).
-- **Smooth flat textures on AI models (2026-11-19).** A `make model` asset is projected through the palette path (`import_ai_model(..., palette=4..8)`), never the raw concept image with its painted shading. Render and check before installing.
 - **AI or builder, said up front (2026-11-09).** `make model` is for rich organic shapes. Thin, flat or simple parts and every building piece come from shared builders. Each piece of a plan is labelled with its source and a one-line reason.
 - **Everything is made locally (2026-11-10).** No bought pack, no paid or cloud tool, no hand rigging, no hand keying. `make model` runs on this machine only.
 - **A reference before every asset (2026-12-07).** Before building or generating an asset, find a reference model or picture on Fab, Sketchfab or a similar library. Free references only, whatever their licence: a reference is looked at, never shipped. With no reference found, stop and tell the user, who will look for one. Reason: a reference gives a better result than a description alone.

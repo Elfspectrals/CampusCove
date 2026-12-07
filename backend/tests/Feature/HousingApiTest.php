@@ -32,10 +32,10 @@ class HousingApiTest extends TestCase
             'Authorization' => 'Bearer '.$buyer['token'],
         ]);
         $list->assertOk();
-        $list->assertJsonCount(15, 'units');
+        $list->assertJsonCount(19, 'units');
         // every unit is one of the town houses or a Cove Heights villa (front/public/assets/houses/<model_key>/)
         $modelKeys = collect($list->json('units'))->pluck('model_key')->sort()->values()->all();
-        $this->assertSame(['cove_home_b01', 'cove_villa_a01', 'cove_villa_a02', 'cove_villa_a03', 'cove_villa_a04', ...array_map(fn (int $i) => sprintf('house_%02d', $i), range(1, 10))], $modelKeys);
+        $this->assertSame(['cove_home_b01', 'cove_home_b02', 'cove_home_b03', 'cove_home_b04', 'cove_home_b05', 'cove_villa_a01', 'cove_villa_a02', 'cove_villa_a03', 'cove_villa_a04', ...array_map(fn (int $i) => sprintf('house_%02d', $i), range(1, 10))], $modelKeys);
         $list->assertJsonPath('my_unit', null);
 
         $buyUnit = HousingUnit::query()->where('offer_type', 'buy')->orderBy('unit_id')->firstOrFail();
@@ -270,6 +270,7 @@ class HousingApiTest extends TestCase
         $state->assertOk();
         $state->assertJsonPath('apartment.can_edit', false);
 
+        config(['services.realtime.secret' => 'test-realtime-secret']);
         $this->actingAs($visitorAccount, 'sanctum')->postJson('/api/apartments/spawn', [
             'owner_account_id' => $owner['account_id'],
             'template_key' => $templateKey,
@@ -281,7 +282,7 @@ class HousingApiTest extends TestCase
             'rotX' => 0,
             'rotY' => 0,
             'rotZ' => 0,
-        ])->assertStatus(403)->assertJsonPath('code', 'apartment_edit_forbidden');
+        ], ['X-Realtime-Secret' => 'test-realtime-secret'])->assertStatus(403)->assertJsonPath('code', 'apartment_edit_forbidden');
     }
 
     public function test_house_furniture_lists_occupied_units_only(): void
