@@ -109,6 +109,16 @@ docker context create cc --docker "host=ssh://deploy@<ip-du-serveur>"
 DOCKER_CONTEXT=cc make prod-up
 ```
 
+### Release automatique (Docker Swarm)
+
+Un tag Git `vX.Y.Z` met cette version en production sans geste manuel : tests (backend, socket, front), trois images `:vX.Y.Z` poussées sur GHCR, puis `docker stack deploy` sur le manager Swarm par SSH, avec un secret Docker par release et un rollback automatique si la mise à jour échoue. Relancer le workflow avec une version précédente la remet en production.
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+Pipeline, secrets GitHub à renseigner et installation du serveur : [docs/RELEASE.md](docs/RELEASE.md).
+
 ## Organisation du code
 
 | Dossier | Rôle |

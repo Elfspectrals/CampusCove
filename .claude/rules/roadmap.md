@@ -407,6 +407,13 @@ Decision (2026-11-23, after a `red-team` review of `socket/` and `backend/`): fi
 - Kept on purpose (decided 2026-11-23): the pickpocket sends its windows to the client, since the gauge draws them; a bot can read them as it can read any timing game.
 - To do by the user: rotate the Stripe webhook secret committed in `cf3377c1` (`backend/.env.example`), if that value is used in production.
 
+## Release pipeline (doing, branch ci/release-swarm-pipeline)
+
+Decision (2026-12-13): a Git tag `vX.Y.Z` is a release. GitHub Actions runs the backend, socket and front tests, pushes the three production images tagged with the version to GHCR, and deploys them over SSH to a Docker Swarm manager with `docker stack deploy`. The env file is one Docker secret per release; a failed rolling update rolls back to the previous image and secret, and running the workflow by hand with an older tag deploys it again. Contract in `docs/RELEASE.md`.
+
+- [done] Workflow `release.yml`, stack `deploy/stack.yml`, env wrapper and rollout check. Checked with `docker stack config` and the wrapper run in a container; not run on GitHub or on a real Swarm yet.
+- [todo] First release on a server: `docker swarm init`, `deploy` user, GitHub secrets and variables, tag `v1.0.0`.
+
 ## Later
 
 - Art direction overhaul (map, buildings, lights) from the references kept in `DA3D/` (folder prepared on 2026-12-01; a town model from Fab comes next, inspiration only).

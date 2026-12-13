@@ -1,0 +1,159 @@
+# Docker Swarm stack of a release, deployed by .github/workflows/release.yml (docs/RELEASE.md):
+#   IMAGE_PREFIX=ghcr.io/<owner>/<repo> VERSION=v1.4.0 \
+#     docker stack deploy --with-registry-auth -c stack.yml campuscove
+# Same services as docker-compose.prod.yml, but from the release's images in the registry.
+# Every secret comes from one versioned Docker secret (campuscove_env_<version>, the content of
+# .env.prod) that deploy/load-env.sh loads before the container's own command.
+# A failed update (task crash or failing healthcheck within 30 s) rolls back to the previous
+# release's image and secret.
+
+x-env-secret: &env-secret
+  secrets:
+    - source: app_env
+      target: app_env
+  configs:
+    - source: load_env
+      target: /load-env.sh
+
+x-backend-env: &backend-env
+  APP_NAME: CampusCove
+  APP_ENV: production
+  APP_DEBUG: "false"
+  LOG_CHANNEL: stderr
+  SESSION_SECURE_COOKIE: "true"
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_DATABASE: campus_cove
+  DB_USERNAME: campuscove
+  REALTIME_INTERNAL_URL: http://socket:3000
+
+x-rolling: &rolling
+  update_config:
+    parallelism: 1
+    order: start-first
+    monitor: 30s
+    failure_action: rollback
+  rollback_config:
+    parallelism: 1
+    order: stop-first
+
+services:
+  caddy:
+    <<: *env-secret
+    image: ${IMAGE_PREFIX}/caddy:${VERSION}
+    entrypoint: ["sh", "/load-env.sh"]
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    # Host mode keeps the visitor's IP (bans, bot score); one Caddy per node.
+    ports:
+      - { target: 80, published: 80, protocol: tcp, mode: host }
+      - { target: 443, published: 443, protocol: tcp, mode: host }
+      - { target: 443, published: 443, protocol: udp, mode: host }
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    deploy:
+      replicas: 1
+      <<: *rolling
+      # The new Caddy cannot bind 80/443 while the old one holds them.
+      update_config:
+        parallelism: 1
+        order: stop-first
+        monitor: 30s
+        failure_action: rollback
+
+  # Schema and catalogue of the release. Runs once per deploy, then stays completed.
+  migrate:
+    <<: *env-secret
+    image: ${IMAGE_PREFIX}/backend:${VERSION}
+    environment: *backend-env
+    entrypoint: ["sh", "/load-env.sh", "entrypoint.prod.sh"]
+    command: ["sh", "-c", "php artisan migrate --force && php artisan db:seed --class=ShopSeeder --force && php artisan db:seed --class=HousingUnitSeeder --force"]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 10
+
+  backend:
+    <<: *env-secret
+    image: ${IMAGE_PREFIX}/backend:${VERSION}
+    environment: *backend-env
+    entrypoint: ["sh", "/load-env.sh", "entrypoint.prod.sh"]
+    command: ["php-fpm"]
+    volumes:
+      - backend_storage:/var/www/html/storage/app
+    deploy:
+      replicas: 2
+      <<: *rolling
+
+  # Timed commands: a single replica, so a tax is never collected twice.
+  scheduler:
+    <<: *env-secret
+    image: ${IMAGE_PREFIX}/backend:${VERSION}
+    environment: *backend-env
+    entrypoint: ["sh", "/load-env.sh", "entrypoint.prod.sh"]
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      disable: true
+    deploy:
+      replicas: 1
+      <<: *rolling
+      update_config:
+        parallelism: 1
+        order: stop-first
+        monitor: 30s
+        failure_action: rollback
+
+  # Live game state is in memory: one replica.
+  socket:
+    <<: *env-secret
+    image: ${IMAGE_PREFIX}/socket:${VERSION}
+    entrypoint: ["sh", "/load-env.sh"]
+    command: ["node", "--import", "tsx", "server.ts"]
+    environment:
+      BACKEND_API_URL: http://caddy:8080/api
+    deploy:
+      replicas: 1
+      <<: *rolling
+
+  postgres:
+    <<: *env-secret
+    image: postgres:16-alpine
+    entrypoint: ["sh", "/load-env.sh", "docker-entrypoint.sh"]
+    command: ["postgres"]
+    environment:
+      POSTGRES_DB: campus_cove
+      POSTGRES_USER: campuscove
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campuscove -d campus_cove"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      replicas: 1
+      # The data volume lives on the manager.
+      placement:
+        constraints: [node.role == manager]
+      update_config:
+        order: stop-first
+        failure_action: rollback
+
+secrets:
+  app_env:
+    external: true
+    name: campuscove_env_${VERSION}
+
+configs:
+  load_env:
+    file: ./load-env.sh
+    name: campuscove_load_env_${VERSION}
+
+volumes:
+  postgres_data:
+  backend_storage:
+  caddy_data:
+  caddy_config:

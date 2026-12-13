@@ -1,0 +1,190 @@
+name: Release
+
+# A tag v1.4.0 tests the code, builds and pushes the three images as :v1.4.0 to GHCR,
+# then deploys that release to the Docker Swarm manager over SSH (docs/RELEASE.md).
+# Run it by hand with a released tag to put that release back in production (rollback).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released tag to deploy again, e.g. v1.3.0"
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+  STACK: campuscove
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: campus_cove_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: secret
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the version
+        run: |
+          echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "::error::Release tags look like v1.4.0, got $VERSION"; exit 1; }
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.3"
+          extensions: pdo_pgsql, intl, zip, gd, bcmath
+          coverage: none
+
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Socket tests
+        working-directory: socket
+        run: |
+          npm ci
+          npm test
+
+      - name: Front tests
+        working-directory: front
+        run: |
+          npm ci
+          npm run test:unit
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: backend
+            context: backend
+            build-contexts: ""
+          - image: socket
+            context: socket
+            build-contexts: world=front/public/assets
+          - image: caddy
+            context: front
+            build-contexts: deploy=deploy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Image name
+        id: image
+        run: echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Dockerfile.prod
+          build-contexts: ${{ matrix.build-contexts }}
+          build-args: VITE_SITE_URL=https://${{ vars.DOMAIN }}
+          push: true
+          tags: ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:${{ env.VERSION }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    needs: build
+    if: >-
+      !cancelled() && (needs.build.result == 'success'
+      || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      TARGET: ${{ vars.DEPLOY_USER || 'deploy' }}@${{ vars.MANAGER_HOST }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the version and its images
+        id: image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "::error::Release tags look like v1.4.0, got $VERSION"; exit 1; }
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for image in backend socket caddy; do
+            docker buildx imagetools inspect "$prefix/$image:$VERSION" > /dev/null \
+              || { echo "::error::$prefix/$image:$VERSION is not in the registry"; exit 1; }
+          done
+          docker logout ghcr.io
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Prepare the release on the manager
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE_CONTENT }}
+        run: |
+          # One immutable secret per release: a rollback brings back the previous release's secret too.
+          secret="campuscove_env_${VERSION}"
+          printf '%s\n' "$ENV_FILE_CONTENT" \
+            | ssh "$TARGET" "docker secret inspect '$secret' > /dev/null 2>&1 || docker secret create '$secret' -"
+          ssh "$TARGET" "mkdir -p ~/campuscove/$VERSION"
+          scp deploy/stack.yml deploy/load-env.sh deploy/wait-rollout.sh "$TARGET:~/campuscove/$VERSION/"
+
+      - name: Deploy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_PREFIX: ${{ steps.image.outputs.prefix }}
+        run: |
+          printf '%s' "$GH_TOKEN" | ssh "$TARGET" "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+          ssh "$TARGET" "cd ~/campuscove/$VERSION \
+            && IMAGE_PREFIX='$IMAGE_PREFIX' VERSION='$VERSION' \
+               docker stack deploy --with-registry-auth -c stack.yml '$STACK'"
+
+      - name: Wait for the rolling update
+        run: ssh "$TARGET" "sh ~/campuscove/$VERSION/wait-rollout.sh '$STACK' 300"
+
+      - name: Log the manager out of the registry
+        if: always()
+        run: ssh "$TARGET" "docker logout ghcr.io" || true
