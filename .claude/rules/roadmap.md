@@ -411,7 +411,7 @@ Decision (2026-11-23, after a `red-team` review of `socket/` and `backend/`): fi
 
 Decision (2026-12-13): a Git tag `vX.Y.Z` is a release. GitHub Actions runs the backend, socket and front tests, pushes the three production images tagged with the version to GHCR, and deploys them over SSH to a Docker Swarm manager with `docker stack deploy`. The env file is one Docker secret per release; a failed rolling update rolls back to the previous image and secret, and running the workflow by hand with an older tag deploys it again. Setup in the README (Production).
 
-- [done] Workflow `release.yml`, stack `deploy/stack.yml`, env wrapper and rollout check. Checked with `docker stack config` and the wrapper run in a container; not run on GitHub or on a real Swarm yet.
+- [done] Workflow `release.yml`, stack `deploy/stack.yml`, `release.sh` (whole-stack rollback), env wrapper and rollout check; reviewed and fixed (version check, per-service secrets, migrations in the backend start, healthchecks reaching the database, `v*`-only environment and tag ruleset). Checked with `docker stack config` and the wrapper run in a container; not run on GitHub or on a real Swarm yet.
 - [todo] First release on a server: `docker swarm init`, `deploy` user, GitHub secrets and variables, tag `v1.0.0`.
 
 ## Later

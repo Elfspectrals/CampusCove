@@ -111,24 +111,30 @@ DOCKER_CONTEXT=cc make prod-up
 
 ### Release automatique (Docker Swarm)
 
-Un tag Git `vX.Y.Z` met cette version en production sans geste manuel : tests (backend, socket, front), trois images `:vX.Y.Z` poussées sur GHCR, puis `docker stack deploy` sur le manager Swarm par SSH, avec un secret Docker par release et un rollback automatique si la mise à jour échoue. Relancer le workflow avec une version précédente la remet en production.
+Un tag Git `vX.Y.Z` met cette version en production sans geste manuel : tests (backend, socket, front), trois images `:vX.Y.Z` poussées sur GHCR, puis `docker stack deploy` sur le manager Swarm par SSH (`deploy/release.sh`).
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-À renseigner une fois dans GitHub (environnement `production`) :
+- **Secrets** : chaque service ne reçoit que les siens. Le backend et le scheduler ont le fichier d'env de la release (`campuscove_env_vX.Y.Z`), le socket ses trois clés (`campuscove_socket_env_vX.Y.Z`), PostgreSQL son mot de passe (`campuscove_db_password`, fixe : une release ne redémarre pas la base), Caddy rien. Après un succès, seuls les secrets de la release et de la précédente sont gardés.
+- **Rollback automatique** : un service dont une tâche plante ou échoue son healthcheck (le backend vérifie PHP-FPM et la base) dans les 30 s est remis sur sa version précédente par Swarm, puis `release.sh` remet tout le stack sur la release d'avant et le job échoue.
+- **Rollback manuel** : Actions → Release → Run workflow avec une version déjà publiée. Tests et build sont sautés, les fichiers de déploiement sont pris dans ce tag.
+- **Migrations** : chaque nouveau backend migre avant de démarrer PHP-FPM ; un rollback ne les annule pas. Une release doit donc laisser la précédente fonctionner (ajouter une colonne, ne la supprimer qu'à la release suivante).
+- **Protections** : l'environnement GitHub `swarm-production` n'accepte que les tags `v*`, et un ruleset réserve la création des tags `v*` aux admins et les rend immuables.
+
+À renseigner une fois dans GitHub, environnement `swarm-production` :
 
 | Nom | Type | Contenu |
 |---|---|---|
 | `ENV_FILE_CONTENT` | secret | Le fichier d'env de production entier (mêmes clés que `.env.prod.example`, valeurs sans espace ou entre guillemets) |
 | `SSH_PRIVATE_KEY` | secret | Clé privée de l'utilisateur `deploy` du manager |
-| `SSH_KNOWN_HOSTS` | secret | Sortie de `ssh-keyscan <manager>` |
+| `SSH_KNOWN_HOSTS` | secret | Sortie de `ssh-keyscan <manager>`, vérifiée une fois à la main |
 | `MANAGER_HOST` | variable | Adresse du manager Swarm |
 | `DEPLOY_USER` | variable | Utilisateur SSH (`deploy` par défaut) |
-| `DOMAIN` | variable | Nom de domaine public, le même que dans `ENV_FILE_CONTENT` |
+| `DOMAIN` | variable | Nom de domaine public (le seul endroit où il est défini) |
 
-Sur le serveur : `docker swarm init`, l'utilisateur `deploy` ci-dessus, ports 80/tcp, 443/tcp et 443/udp ouverts. Les volumes du stack (`campuscove_*`) ne sont pas ceux de `make prod-up`.
+Sur le serveur : `docker swarm init`, l'utilisateur `deploy` ci-dessus, ports 80/tcp, 443/tcp et 443/udp ouverts. Les volumes du stack (`campuscove_*`) ne sont pas ceux de `make prod-up`. Changer le mot de passe de la base demande un `ALTER USER` puis `docker secret rm campuscove_db_password` avant la release suivante. Le manager est connecté à GHCR avec le jeton du job, qui expire à la fin : sur plusieurs nœuds, rendre les packages publics ou utiliser un jeton `read:packages`.
 
 ## Organisation du code
 

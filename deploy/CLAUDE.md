@@ -22,7 +22,7 @@ This file covers `deploy/`, `docker/`, `docker-compose*.yml`, the `Makefile`, ev
 | `backend/Dockerfile.prod`, `socket/Dockerfile.prod`, `front/Dockerfile.prod` | Production images |
 | `docker-compose.yml`, `docker/stripe-cli/listen.sh` | Dev stack; Stripe test webhook relay (profile `stripe`) |
 | `Makefile` | Every command; `make help` lists them |
-| `.github/workflows/release.yml`, `deploy/stack.yml`, `deploy/load-env.sh`, `deploy/wait-rollout.sh` | Release pipeline: tag, tests, images on GHCR, SSH to the Swarm manager, stack deploy, rollback; setup in `README.md` |
+| `.github/workflows/release.yml`, `deploy/stack.yml`, `deploy/release.sh`, `deploy/load-env.sh`, `deploy/wait-rollout.sh` | Release pipeline: tag, tests, images on GHCR, SSH to the Swarm manager, stack deploy, rollback; setup in `README.md` |
 | `.github/workflows/trivy.yml` | Vulnerability scan on push to `main` and every day, sent to the security dashboard |
 | `front/scripts/share-local.mjs` | `make share-local`: a public link to the local stack for playtesters |
 
@@ -45,7 +45,7 @@ This file covers `deploy/`, `docker/`, `docker-compose*.yml`, the `Makefile`, ev
 - **Caching.** Hashed `.js`, `.css` and `.wasm` files are immutable for a year; HTML and app routes are `no-cache`.
 - **Server access.** A non-admin `deploy` user in the `docker` group, SSH by key, root login off. Deploy from a Docker context over SSH.
 - **GitHub Actions are pinned by commit SHA.**
-- **A release is a Git tag (2026-12-13).** `vX.Y.Z` tests, pushes `backend`, `socket` and `caddy` images tagged with that version to GHCR and deploys them to Docker Swarm; no `latest` tag. The env file is one Docker secret per release (`campuscove_env_<version>`), so a rollback restores image and secret together. `deploy/stack.yml` mirrors the services of `docker-compose.prod.yml`: a service or a non-secret variable changed in one is changed in the other.
+- **A release is a Git tag (2026-12-13).** `vX.Y.Z` tests, pushes `backend`, `socket` and `caddy` images tagged with that version to GHCR and deploys them to Docker Swarm; no `latest` tag. Each service gets only its secrets: the env file per release for backend and scheduler, its three keys for the socket, a fixed `campuscove_db_password` for PostgreSQL, nothing for Caddy. A failed rollout puts the whole stack back on the previous release (`deploy/release.sh`); migrations are not undone, so a release must keep the previous one working. The `swarm-production` environment only accepts `v*` tags, and the `Release tags` ruleset keeps `v*` tags admin-only and immutable. `deploy/stack.yml` mirrors the services of `docker-compose.prod.yml`: a service or a non-secret variable changed in one is changed in the other.
 - **Private routes stay `noindex`** and share the app shell (`/login`, `/home`, `/game`, `/admin/*`, `/dev/*`, `/gems/*`...).
 
 ## Never do
