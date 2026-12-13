@@ -1,7 +1,8 @@
 name: Release
 
 # A tag v1.4.0 tests the code, builds and pushes the three images as :v1.4.0 to GHCR,
-# then deploys that release to the Docker Swarm manager over SSH (docs/RELEASE.md).
+# then deploys that release to the Docker Swarm manager over SSH.
+# Secrets, variables and server setup: README.md, Production.
 # Run it by hand with a released tag to put that release back in production (rollback).
 on:
   push:

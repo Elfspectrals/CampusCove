@@ -1,4 +1,4 @@
-# Docker Swarm stack of a release, deployed by .github/workflows/release.yml (docs/RELEASE.md):
+# Docker Swarm stack of a release, deployed by .github/workflows/release.yml:
 #   IMAGE_PREFIX=ghcr.io/<owner>/<repo> VERSION=v1.4.0 \
 #     docker stack deploy --with-registry-auth -c stack.yml campuscove
 # Same services as docker-compose.prod.yml, but from the release's images in the registry.

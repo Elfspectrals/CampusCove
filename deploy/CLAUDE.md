@@ -9,7 +9,7 @@ This file covers `deploy/`, `docker/`, `docker-compose*.yml`, the `Makefile`, ev
 | Local dev | `docker-compose.yml`: front 5173, API 8000, socket 3000, PostgreSQL 5432, a test database, LiveKit 7880, optional Stripe CLI | `make up` |
 | Hosted production | Front on Vercel, API and socket on Heroku, Heroku Scheduler for the timed commands | `front/vercel.json`, `backend/Procfile` |
 | Self-hosted production | `docker-compose.prod.yml`: Caddy, migrate, backend (PHP-FPM), scheduler, socket, PostgreSQL | `make prod-up` |
-| Swarm release | `deploy/stack.yml`: the same services from the release's GHCR images, rolling update with rollback | tag `vX.Y.Z` (`.github/workflows/release.yml`, `docs/RELEASE.md`) |
+| Swarm release | `deploy/stack.yml`: the same services from the release's GHCR images, rolling update with rollback | tag `vX.Y.Z` (`.github/workflows/release.yml`) |
 
 ## Key files
 
@@ -22,7 +22,7 @@ This file covers `deploy/`, `docker/`, `docker-compose*.yml`, the `Makefile`, ev
 | `backend/Dockerfile.prod`, `socket/Dockerfile.prod`, `front/Dockerfile.prod` | Production images |
 | `docker-compose.yml`, `docker/stripe-cli/listen.sh` | Dev stack; Stripe test webhook relay (profile `stripe`) |
 | `Makefile` | Every command; `make help` lists them |
-| `.github/workflows/release.yml`, `deploy/stack.yml`, `deploy/load-env.sh`, `deploy/wait-rollout.sh` | Release pipeline: tag, tests, images on GHCR, SSH to the Swarm manager, stack deploy, rollback (`docs/RELEASE.md`) |
+| `.github/workflows/release.yml`, `deploy/stack.yml`, `deploy/load-env.sh`, `deploy/wait-rollout.sh` | Release pipeline: tag, tests, images on GHCR, SSH to the Swarm manager, stack deploy, rollback; setup in `README.md` |
 | `.github/workflows/trivy.yml` | Vulnerability scan on push to `main` and every day, sent to the security dashboard |
 | `front/scripts/share-local.mjs` | `make share-local`: a public link to the local stack for playtesters |
 

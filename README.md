@@ -117,7 +117,18 @@ Un tag Git `vX.Y.Z` met cette version en production sans geste manuel : tests (b
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-Pipeline, secrets GitHub à renseigner et installation du serveur : [docs/RELEASE.md](docs/RELEASE.md).
+À renseigner une fois dans GitHub (environnement `production`) :
+
+| Nom | Type | Contenu |
+|---|---|---|
+| `ENV_FILE_CONTENT` | secret | Le fichier d'env de production entier (mêmes clés que `.env.prod.example`, valeurs sans espace ou entre guillemets) |
+| `SSH_PRIVATE_KEY` | secret | Clé privée de l'utilisateur `deploy` du manager |
+| `SSH_KNOWN_HOSTS` | secret | Sortie de `ssh-keyscan <manager>` |
+| `MANAGER_HOST` | variable | Adresse du manager Swarm |
+| `DEPLOY_USER` | variable | Utilisateur SSH (`deploy` par défaut) |
+| `DOMAIN` | variable | Nom de domaine public, le même que dans `ENV_FILE_CONTENT` |
+
+Sur le serveur : `docker swarm init`, l'utilisateur `deploy` ci-dessus, ports 80/tcp, 443/tcp et 443/udp ouverts. Les volumes du stack (`campuscove_*`) ne sont pas ceux de `make prod-up`.
 
 ## Organisation du code
 
