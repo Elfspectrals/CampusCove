@@ -24,7 +24,6 @@ x-backend-env: &backend-env
   DB_DATABASE: campus_cove
   DB_USERNAME: campuscove
   REALTIME_INTERNAL_URL: http://socket:3000
-  MAIL_FROM_NAME: CampusCove
   REQUIRED_ENV: APP_KEY POSTGRES_PASSWORD REALTIME_SHARED_SECRET
 
 x-backend-files: &backend-files

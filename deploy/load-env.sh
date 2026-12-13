@@ -16,9 +16,6 @@ done
 
 # Defaults and names the backend expects, as docker-compose.prod.yml sets them.
 if [ -n "${POSTGRES_PASSWORD:-}" ]; then export DB_PASSWORD="$POSTGRES_PASSWORD"; fi
-if [ -n "${DOMAIN:-}" ]; then export MAIL_FROM_ADDRESS="${MAIL_FROM_ADDRESS:-noreply@$DOMAIN}"; fi
-export MAIL_MAILER="${MAIL_MAILER:-log}"
-export MAIL_PORT="${MAIL_PORT:-587}"
 export LOG_LEVEL="${LOG_LEVEL:-warning}"
 export GEMS_CHECKOUT_MODE="${GEMS_CHECKOUT_MODE:-off}"
 export CLOUDFLARE_ENFORCE_ORIGIN="${CLOUDFLARE_ENFORCE_ORIGIN:-false}"

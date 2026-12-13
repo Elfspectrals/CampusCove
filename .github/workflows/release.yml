@@ -3,7 +3,16 @@ name: Release
 # A tag v1.4.0 tests the code, builds and pushes the three images as :v1.4.0 to GHCR, then
 # deploys that release to the Docker Swarm manager over SSH (deploy/release.sh).
 # Run it by hand with a released tag to put that release back in production (rollback).
-# Secrets, variables and server setup: README.md, Production.
+#
+# Setup, once. GitHub environment `swarm-production` (only v* tags may deploy to it):
+#   secret   ENV_FILE_CONTENT  the production env file (keys of .env.prod.example, shell-safe values)
+#   secret   SSH_PRIVATE_KEY   key of the deploy user on the Swarm manager
+#   secret   SSH_KNOWN_HOSTS   `ssh-keyscan <manager>`, checked by hand once
+#   variable MANAGER_HOST      address of the Swarm manager
+#   variable DEPLOY_USER       SSH user, `deploy` when unset
+#   variable DOMAIN            public host name, the only place it is set
+# Server: `docker swarm init`, a `deploy` user in the docker group, 80/tcp, 443/tcp, 443/udp open.
+# Migrations are not undone by a rollback: a release must keep the previous one working.
 on:
   push:
     tags: ["v*"]
