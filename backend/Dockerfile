@@ -13,7 +13,13 @@ RUN apk add --no-cache \
     && docker-php-ext-configure pdo_pgsql \
     && docker-php-ext-configure gd --with-jpeg \
     && docker-php-ext-install -j$(nproc) pdo_pgsql pdo_mysql bcmath intl zip opcache gd \
+    && pecl install pcov \
+    && docker-php-ext-enable pcov \
     && apk del $PHPIZE_DEPS
+
+# Code coverage for `make test-coverage` / `make test-all`. Off by default so the dev server pays nothing; the test
+# command turns it on with `php -d pcov.enabled=1`.
+RUN echo 'pcov.enabled=0' > /usr/local/etc/php/conf.d/zz-pcov.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

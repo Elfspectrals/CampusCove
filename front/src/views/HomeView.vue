@@ -103,7 +103,7 @@ function openChat(friend: Friend) {
             {{ initial }}
           </div>
           <div class="min-w-0">
-            <h1 class="m-0 truncate text-xl font-semibold">{{ displayName }}</h1>
+            <h1 data-cy="player-name" class="m-0 truncate text-xl font-semibold">{{ displayName }}</h1>
             <p class="m-0 truncate font-mono text-xs text-mist">{{ handle }}</p>
           </div>
         </div>

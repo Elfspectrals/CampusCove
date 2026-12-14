@@ -1,0 +1,8 @@
+{
+  "all": true,
+  "src": ["src"],
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
+  "reporter": ["text-summary", "json-summary", "html"],
+  "reports-dir": "coverage"
+}

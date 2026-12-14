@@ -77,10 +77,10 @@ function signIn() {
       <div class="flex flex-1" :class="heroBodyClass">
         <div :class="hero === 'split' ? 'grid w-full items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14' : ''">
           <div class="max-w-2xl" :class="hero === 'center' ? 'mx-auto' : ''">
-            <h1 class="m-0 font-display text-5xl leading-[0.95] text-fog text-balance sm:text-7xl">{{ copy.headline }}</h1>
+            <h1 data-cy="landing-title" class="m-0 font-display text-5xl leading-[0.95] text-fog text-balance sm:text-7xl">{{ copy.headline }}</h1>
             <p class="m-0 mt-5 max-w-md text-lg text-fog/85 sm:text-xl" :class="hero === 'center' ? 'mx-auto' : ''">{{ copy.heroLead }}</p>
             <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4" :class="hero === 'center' ? 'justify-center' : ''">
-              <button type="button" class="cc-btn cc-btn-sun cc-btn-lg" @click="getStarted">
+              <button type="button" data-cy="landing-play" class="cc-btn cc-btn-sun cc-btn-lg" @click="getStarted">
                 <UiIcon name="play" :size="20" fill /> {{ t('landing.playFree') }}
               </button>
               <button

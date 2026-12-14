@@ -27,6 +27,7 @@ const tip = computed(() => tips.value[tipIndex.value % tips.value.length] ?? '')
   <div
     class="cc-world pointer-events-auto absolute inset-0 z-40 flex flex-col items-center justify-center gap-6 overflow-y-auto px-4 py-8 sm:gap-8"
     role="progressbar"
+    data-cy="game-loading"
     :aria-valuenow="props.percent"
     aria-valuemin="0"
     aria-valuemax="100"

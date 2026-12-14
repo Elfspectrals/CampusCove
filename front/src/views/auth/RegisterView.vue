@@ -108,6 +108,7 @@ async function focusField(field: string) {
         <label for="reg-username" class="cc-label">{{ t('auth.register.username') }}</label>
         <input
           id="reg-username"
+          data-cy="register-username"
           v-model="username"
           type="text"
           name="nickname"
@@ -130,6 +131,7 @@ async function focusField(field: string) {
         <label for="reg-email" class="cc-label">{{ t('auth.email') }}</label>
         <input
           id="reg-email"
+          data-cy="register-email"
           v-model="email"
           type="email"
           inputmode="email"
@@ -153,6 +155,7 @@ async function focusField(field: string) {
         <label for="reg-password" class="cc-label">{{ t('auth.password') }}</label>
         <UiPasswordInput
           id="reg-password"
+          data-cy="register-password"
           v-model="password"
           autocomplete="new-password"
           :aria-invalid="!!shown('password')"
@@ -199,7 +202,7 @@ async function focusField(field: string) {
 
       <fieldset class="m-0 flex flex-col gap-2.5 border-0 p-0" :aria-describedby="shown('consents') ? 'reg-consents-error' : undefined">
         <label class="flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-fog/90">
-          <input id="reg-terms" v-model="acceptedTerms" type="checkbox" class="cc-check mt-0.5" @change="clearServerError('consents')" />
+          <input id="reg-terms" v-model="acceptedTerms" data-cy="register-terms" type="checkbox" class="cc-check mt-0.5" @change="clearServerError('consents')" />
           <i18n-t keypath="register.acceptTerms" tag="span" scope="global">
             <template #terms>
               <RouterLink :to="localizedTo('legal-terms', locale as Locale)" target="_blank" class="font-semibold text-fog underline underline-offset-4 transition-colors hover:text-sun">{{ t('register.terms') }}</RouterLink>
@@ -210,15 +213,15 @@ async function focusField(field: string) {
           </i18n-t>
         </label>
         <label class="flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-fog/90">
-          <input v-model="ageConfirmed" type="checkbox" class="cc-check mt-0.5" @change="clearServerError('consents')" />
+          <input v-model="ageConfirmed" data-cy="register-age" type="checkbox" class="cc-check mt-0.5" @change="clearServerError('consents')" />
           <span>{{ t('register.age', { age: SITE.minimumAge }) }}</span>
         </label>
-        <p v-if="shown('consents')" id="reg-consents-error" class="m-0 text-xs font-bold text-coral" role="alert">{{ shown('consents') }}</p>
+        <p v-if="shown('consents')" id="reg-consents-error" data-cy="register-consents-error" class="m-0 text-xs font-bold text-coral" role="alert">{{ shown('consents') }}</p>
       </fieldset>
 
-      <p v-if="formError" class="cc-alert cc-alert-error m-0" role="alert"><UiIcon name="alert" :size="18" /> {{ formError }}</p>
+      <p v-if="formError" data-cy="register-error" class="cc-alert cc-alert-error m-0" role="alert"><UiIcon name="alert" :size="18" /> {{ formError }}</p>
 
-      <button type="submit" :disabled="loading" class="cc-btn cc-btn-sun cc-btn-lg w-full">
+      <button type="submit" data-cy="register-submit" :disabled="loading" class="cc-btn cc-btn-sun cc-btn-lg w-full">
         {{ loading ? t('auth.register.submitting') : t('auth.register.submit') }}
       </button>
     </form>

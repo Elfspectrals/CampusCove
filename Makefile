@@ -241,6 +241,18 @@ fill-outfit: ## Starter wearables + outfit (ACCOUNT=id|email)
 test: ## Backend tests
 	$(ART) test
 
+# PHPUnit directly: `artisan test` drops the --coverage-* options and writes no report. On a copy inside the container
+# (backend/docker/test-in-container.sh): from the Windows bind mount the coverage counts only part of app/.
+test-coverage: ## Backend tests with code coverage (pcov): summary here, HTML in backend/coverage/html
+	$(COMPOSE) exec -T backend sh docker/test-in-container.sh -d pcov.enabled=1 -d pcov.directory=app vendor/bin/phpunit \
+		--coverage-text --only-summary-for-coverage-text --coverage-html coverage/html --coverage-clover coverage/clover.xml
+
+test-e2e: ## Cypress end-to-end tests of the site against the dev stack (needs make up); add OPEN=1 for the Cypress window
+	cd front && npm run test:e2e $(if $(OPEN),-- --open,)
+
+test-all: ## Every suite with its coverage: backend, socket, front unit, front e2e, then a recap (needs make up)
+	node scripts/test-all.mjs
+
 backend-install: ## Composer install (local, no Docker)
 	cd backend && composer install
 
@@ -258,5 +270,5 @@ socket-start: ## Run socket locally (port 3000)
 .PHONY: help up up-build down logs rebuild-socket socket-rebuild \
 	front-install front-dev front-build typecheck share-local sharelocal \
 	assets-optimize store-apply newnation-optimize collision-extract model model-test texture texture-test texture-parts \
-	migrate seed seed-shop seed-housing purge-legacy-housing fix-housing collect-taxes set-admin set-money fill-outfit test \
+	migrate seed seed-shop seed-housing purge-legacy-housing fix-housing collect-taxes set-admin set-money fill-outfit test test-coverage test-e2e test-all \
 	backend-install backend-serve socket-install socket-start stripe-secret stripe-listen stripe-logs stripe-stop gems-reconcile
