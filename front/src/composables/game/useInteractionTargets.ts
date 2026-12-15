@@ -48,6 +48,8 @@ export interface InteractionTargetsDeps {
   onHousingDoor: () => void
   onWorkDoor: (lot: PublicLot) => void
   onFishingSpot: (spot: FishingSpot) => void
+  /** Label of the bubble over a fishing spot ("Fish", or "Strike" while a line is out). */
+  fishingAction: () => string
   /** Inside a store: an item is aimed at (its card says what a click does, so no bubble is drawn), and the click on it. */
   aimsAtStoreItem: () => boolean
   onStoreTarget: () => void
@@ -133,7 +135,7 @@ export function useInteractionTargets(deps: InteractionTargetsDeps) {
     const spot = nearbyFishingSpot.value
     if (spot) {
       const screen = projectToScreen(spot.lookAt[0], spot.lookAt[1] + 0.8, spot.lookAt[2])
-      return screen && { ...screen, action: 'Fish' }
+      return screen && { ...screen, action: deps.fishingAction() }
     }
     for (const source of deps.sources ?? []) {
       const prompt = source.prompt()
