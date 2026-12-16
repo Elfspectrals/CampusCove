@@ -35,7 +35,7 @@ Client → socket :
 
 | Message | Champs | Vérifications du socket |
 |---|---|---|
-| `fishing_cast` | `spotId` : chaîne de 64 caractères au plus, id d'un spot du manifeste | joueur connecté, pas KO ; à moins de `radius` du spot (position du serveur) ; 1 lancer par seconde au plus. Un nouveau lancer remplace la ligne en cours. |
+| `fishing_cast` | `spotId` : chaîne de 64 caractères au plus, id d'un spot du manifeste | joueur connecté, pas KO ; à moins de `radius + 0,5 m` du spot (position du serveur, en retard de 50 ms au plus sur celle du joueur, soit 0,43 m en sprint) ; 1 lancer par seconde au plus. Un nouveau lancer remplace la ligne en cours. |
 | `fishing_strike` | aucun | une ligne est dehors ; jugé avec l'horloge du serveur et la position du joueur à cet instant. Sans ligne, ignoré. |
 | `fishing_cancel` | aucun | retire la ligne, sans réponse. |
 
@@ -49,21 +49,23 @@ Socket → client :
 
 ## Ce que le joueur peut faire pendant la pêche
 
-- **Bouger, regarder ailleurs** : autorisé. Au-delà de `radius + 0,5 m` du spot, le front remonte la ligne et envoie `fishing_cancel`. Le socket vérifie aussi la distance lui-même à la touche et au ferrage (`walked_away`), sans faire confiance au client.
+- **Bouger, regarder ailleurs** : autorisé. Jusqu'à `radius + 0,5 m` du spot, la ligne tient et la touche d'interaction ferre toujours. Au-delà, le front remonte la ligne et envoie `fishing_cancel`. Le socket vérifie aussi la distance lui-même à la touche et au ferrage (`walked_away`), sans faire confiance au client.
 - **Ferrer trop tôt** : `too_early`. Une nouvelle pression relance.
 - **Ne pas ferrer** : le socket termine seul la ligne à la fin de la fenêtre (`too_late`).
 - **Appuyer plusieurs fois** : le premier ferrage termine la ligne, les suivants sont ignorés.
+- **Lancer en courant** : la bulle « Fish » s'affiche à `radius` du spot ; le socket accepte le lancer jusqu'à `radius + 0,5 m`, car sa position du joueur est un peu en retard.
 - **Spammer le lancer** : refusé à moins d'une seconde d'intervalle (`fishing_cooldown`). Relancer ne change rien au tirage, qui se fait au ferrage.
 - **Être KO** : lancer et ferrer sont ignorés ; la ligne se termine seule.
 - **Se déconnecter** : les minuteries de la ligne ne font plus rien.
 - **Ouvrir l'inventaire ou un menu** : la pêche continue ; si le poisson mord pendant ce temps, il part (`too_late`).
 
-Chaque cas est couvert par `socket/src/fishing.test.ts` ; l'affichage par `front/src/game/fishing/fishing.test.ts`.
+Chaque cas est couvert par `socket/src/fishing.test.ts` ; l'affichage par `front/src/game/fishing/fishing.test.ts` et le spot visé par la touche par `front/src/game/town/fishingSpots.test.ts`.
 
 ## Fichiers
 
 - `socket/src/fishing.ts` : les règles et les trois messages (enregistrés dans `CityRoom.ts`).
 - `front/src/game/fishing/fishing.ts` : l'état affiché, construit à partir des messages du socket.
+- `front/src/game/town/fishingSpots.ts` : le spot sur lequel agit la touche d'interaction, et jusqu'où la ligne tient.
 - `front/src/game/fishing/fishingBobber.ts` : le bouchon, la ligne et le cercle sur l'eau en Three.js.
 - `front/src/composables/game/useFishing.ts` : envoie les intentions, reçoit les réponses (`handlers`), anime le bouchon.
 - `front/src/components/game/GameFishing.vue` : le panneau en bas de l'écran.

@@ -1234,6 +1234,7 @@ const interactions = useInteractionTargets({
   },
   onFishingSpot: (spot) => fishing.interact(spot),
   fishingAction: () => t(fishing.promptAction()),
+  fishingLineSpot: fishing.lineSpot,
   aimsAtStoreItem: () => storeTarget.value !== null,
   onStoreTarget: () => {
     if (activeFurniture.value?.store.hasCounter.value) activeFurniture.value.store.addTarget(useWithShift)

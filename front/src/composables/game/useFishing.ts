@@ -3,11 +3,9 @@ import type { Room } from '@colyseus/sdk'
 import * as THREE from 'three'
 import { IDLE, advance, bite, cast, isLineOut, showResult, walkAway, type FishingState } from '../../game/fishing/fishing'
 import { createFishingBobber } from '../../game/fishing/fishingBobber'
-import type { FishingSpot } from '../../game/town/fishingSpots'
+import { lineHolds, type FishingSpot } from '../../game/town/fishingSpots'
 import type { FishingErrorPayload, FishingResultPayload } from '../../types/gameRealtime'
 
-/** Same as LEAVE_MARGIN in socket/src/fishing.ts: the line breaks this far (m) past the spot's radius. */
-const LEAVE_MARGIN = 0.5
 /** Where the line leaves the rod, from the camera. */
 const ROD_TIP_FORWARD = 0.9
 const ROD_TIP_DOWN = 0.25
@@ -52,15 +50,15 @@ export function useFishing(deps: FishingDeps) {
     return isLineOut(state.value) ? 'fishing.strike' : 'fishing.fish'
   }
 
-  function hasWalkedAway(): boolean {
-    if (!spot) return false
-    return Math.hypot(deps.myPosition.x - spot.position[0], deps.myPosition.z - spot.position[2]) > spot.radius + LEAVE_MARGIN
+  /** The spot the line is out at, null when no line is out. */
+  function lineSpot(): FishingSpot | null {
+    return isLineOut(state.value) ? spot : null
   }
 
   function tick(): void {
     if (!spot) return
     const now = performance.now()
-    if (isLineOut(state.value) && hasWalkedAway()) {
+    if (isLineOut(state.value) && !lineHolds(deps.myPosition.x, deps.myPosition.z, spot)) {
       deps.gameRoomRef.value?.send('fishing_cancel')
       state.value = walkAway(state.value, now)
     }
@@ -98,5 +96,5 @@ export function useFishing(deps: FishingDeps) {
     bobber.dispose()
   }
 
-  return { state, interact, promptAction, tick, dispose, handlers }
+  return { state, interact, promptAction, lineSpot, tick, dispose, handlers }
 }

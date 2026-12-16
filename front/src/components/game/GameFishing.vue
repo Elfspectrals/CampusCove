@@ -29,7 +29,7 @@ const key = computed(() => actionKeyLabels('interact')[0] ?? '')
       <img :src="fishPreviewUrl(props.state.fish)" alt="" class="h-24 w-24 animate-cc-pop object-contain" />
       <p class="m-0 text-sm font-bold text-fog" role="status">{{ t('fishing.caught', { fish: t(`fishing.names.${props.state.fish.key}`) }) }}</p>
       <p class="m-0 text-xs font-extrabold" :style="{ color: RARITY_META[props.state.fish.rarity].color }">
-        {{ RARITY_META[props.state.fish.rarity].label }}
+        {{ t(`rarity.${props.state.fish.rarity}`) }}
       </p>
       <p class="m-0 text-[11px] text-mist">{{ t('fishing.released') }}</p>
     </template>

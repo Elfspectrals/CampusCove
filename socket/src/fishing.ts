@@ -8,7 +8,10 @@ export const BITE_DELAY_MIN_MS = 2000
 export const BITE_DELAY_MAX_MS = 7000
 /** The bite reaches the player late and their strike comes back late: the server accepts it this much later. */
 export const STRIKE_LAG_ALLOWANCE_MS = 250
-/** The line breaks this far (m) past the spot's radius. */
+/**
+ * The line breaks this far (m) past the spot's radius, and can be cast from as far: the server's position is up to
+ * 50 ms behind the player's (0.43 m at a sprint), who casts as soon as they see the spot's bubble.
+ */
 export const LEAVE_MARGIN = 0.5
 export const CAST_COOLDOWN_MS = 1000
 const SPOT_ID_MAX = 64
@@ -62,13 +65,13 @@ export function escapeTime(session: FishingSession): number {
   return session.biteAt + FISHING_BITE_WINDOW_MS + STRIKE_LAG_ALLOWANCE_MS
 }
 
-export function isAtSpot(player: Player, spot: WorldFishingSpot, margin = 0): boolean {
-  return Math.hypot(player.x - spot.position.x, player.z - spot.position.z) <= spot.radius + margin
+export function isAtSpot(player: Player, spot: WorldFishingSpot): boolean {
+  return Math.hypot(player.x - spot.position.x, player.z - spot.position.z) <= spot.radius + LEAVE_MARGIN
 }
 
 /** The strike judged from where the player stands now and the server clock, never from what the client says. */
 export function judgeStrike(session: FishingSession, player: Player, now: number, random: () => number): StrikeResult {
-  if (!isAtSpot(player, session.spot, LEAVE_MARGIN)) return { outcome: 'missed', reason: 'walked_away' }
+  if (!isAtSpot(player, session.spot)) return { outcome: 'missed', reason: 'walked_away' }
   if (now < session.biteAt) return { outcome: 'missed', reason: 'too_early' }
   if (now > escapeTime(session)) return { outcome: 'missed', reason: 'too_late' }
   return { outcome: 'caught', fish: rollFish(session.spot.kind, random) }
@@ -110,7 +113,7 @@ export function onFishingCast(room: GameRoom, client: GameClient, payload: Clien
 
   room.clock.setTimeout(() => {
     if (!stillFishing(room, client, player, session)) return
-    if (!isAtSpot(player, spot, LEAVE_MARGIN)) finish(client, player, { outcome: 'missed', reason: 'walked_away' })
+    if (!isAtSpot(player, spot)) finish(client, player, { outcome: 'missed', reason: 'walked_away' })
     else client.send('fishing_bite', {})
   }, session.biteAt - now)
 

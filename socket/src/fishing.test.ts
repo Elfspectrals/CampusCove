@@ -25,7 +25,7 @@ globalThis.fetch = async () => new Response(JSON.stringify(manifest))
 const { loadWorld } = await import('./world.ts')
 const {
   BITE_DELAY_MAX_MS, BITE_DELAY_MIN_MS, CAST_COOLDOWN_MS, FISHING_BITE_WINDOW_MS, FISHING_CAST_FLIGHT_MS, FISH_CHANCES,
-  STRIKE_LAG_ALLOWANCE_MS, onFishingCancel, onFishingCast, onFishingStrike, rollFish
+  LEAVE_MARGIN, STRIKE_LAG_ALLOWANCE_MS, onFishingCancel, onFishingCast, onFishingStrike, rollFish
 } = await import('./fishing.ts')
 await loadWorld()
 
@@ -81,6 +81,18 @@ test('fishing_cast is refused away from a spot, or at a spot that does not exist
   onFishingCast(unknown.room, unknown.client, { spotId: 'fish_nowhere' }, 0, always(0))
   onFishingCast(unknown.room, unknown.client, { spotId: 42 }, 0, always(0))
   assert.deepEqual(unknown.types(), ['fishing_error', 'fishing_error'])
+})
+
+test('a cast is accepted up to LEAVE_MARGIN past the radius, since the server position lags behind a running player', () => {
+  const edge = 10 + 1 + LEAVE_MARGIN
+  const running = setup(edge - 0.01, 0)
+  running.cast(0, always(0))
+  assert.deepEqual(running.types(), [])
+  assert.ok(running.player.fishing)
+
+  const tooFar = setup(edge + 0.01, 0)
+  tooFar.cast(0, always(0))
+  assert.equal(tooFar.last()?.payload.code, 'fishing_not_at_spot')
 })
 
 test('the fish bites between the min and max delay after the bobber lands', () => {

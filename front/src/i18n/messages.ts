@@ -38,6 +38,7 @@ export const messages = {
       },
       names: { roach: 'roach', perch: 'perch', trout: 'trout', koi: 'koi carp', golden_arowana: 'golden arowana' },
     },
+    rarity: { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' },
     nav: { home: 'Home', lobby: 'Lobby', skins: 'Skins', gems: 'Gems', friends: 'Friends', settings: 'Settings', play: 'Play', signIn: 'Sign in', shop: 'Shop', profile: 'Profile', logout: 'Log out', openMenu: 'Open menu', closeMenu: 'Close menu' },
     landing: { playFree: 'Play free', haveAccount: 'I have an account' },
     footer: {
@@ -1495,6 +1496,7 @@ export const messages = {
       },
       names: { roach: 'gardon', perch: 'perche', trout: 'truite', koi: 'carpe koï', golden_arowana: 'arowana doré' },
     },
+    rarity: { common: 'Commun', uncommon: 'Peu commun', rare: 'Rare', epic: 'Épique', legendary: 'Légendaire' },
     nav: { home: 'Accueil', lobby: 'Lobby', skins: 'Skins', gems: 'Gems', friends: 'Amis', settings: 'Paramètres', play: 'Jouer', signIn: 'Connexion', shop: 'Boutique', profile: 'Profil', logout: 'Se déconnecter', openMenu: 'Ouvrir le menu', closeMenu: 'Fermer le menu' },
     landing: { playFree: 'Jouer gratuitement', haveAccount: 'J’ai déjà un compte' },
     footer: {
