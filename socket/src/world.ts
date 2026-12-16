@@ -121,6 +121,14 @@ interface World {
   sportsPassAreas: Map<string, Bounds>
   storage: WorldStorage | null
   busLine: BusLine | null
+  fishingSpots: Map<string, WorldFishingSpot>
+}
+
+export interface WorldFishingSpot {
+  id: string
+  kind: 'jetty' | 'bank' | 'mare'
+  position: Vec3
+  radius: number
 }
 
 export interface WorldStorage {
@@ -224,6 +232,20 @@ function parseOrchard(raw: Json): WorldOrchard | null {
   return {
     trees: raw.trees.map((tree: Json, i: number) => parseVec3(tree, `orchard tree ${i}`))
   }
+}
+
+const FISHING_SPOT_KINDS: readonly WorldFishingSpot['kind'][] = ['jetty', 'bank', 'mare']
+
+/** The pond's fishing spots, listed by the zones of the manifest (docs/ASSETS_STYLE_GUIDE.md §9). */
+function parseFishingSpots(zones: Json[]): Map<string, WorldFishingSpot> {
+  const spots = new Map<string, WorldFishingSpot>()
+  for (const raw of zones.flatMap((zone: Json) => zone.fishingSpots ?? [])) {
+    if (typeof raw?.id !== 'string' || !FISHING_SPOT_KINDS.includes(raw.kind) || !(raw.radius > 0)) {
+      throw new Error(`world manifest: invalid fishing spot ${JSON.stringify(raw)}`)
+    }
+    spots.set(raw.id, { id: raw.id, kind: raw.kind, position: parseVec3(raw.position, `position of fishing spot ${raw.id}`), radius: raw.radius })
+  }
+  return spots
 }
 
 function parseCropPlants(raw: Json): WorldCropPlant[] {
@@ -413,7 +435,8 @@ function parseWorld(manifest: Json): World {
     zoneBounds: new Map(manifest.zones.filter((zone: Json) => zone.bounds !== undefined).map((zone: Json) => [zone.key, parseBounds(zone.bounds, `${zone.key} zone bounds`)])),
     sportsPassAreas: parseSportsPassAreas(manifest.zones),
     storage: parseStorage(manifest.storage),
-    busLine: parseBusLine(manifest.bus)
+    busLine: parseBusLine(manifest.bus),
+    fishingSpots: parseFishingSpots(manifest.zones)
   }
 }
 
@@ -557,6 +580,10 @@ export function worldPubZone(): Bounds | null {
 
 export function worldOrchard(): WorldOrchard | null {
   return loadedWorld().orchard
+}
+
+export function worldFishingSpot(id: string): WorldFishingSpot | null {
+  return loadedWorld().fishingSpots.get(id) ?? null
 }
 
 export function worldCropPlants(): WorldCropPlant[] {

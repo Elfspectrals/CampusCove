@@ -557,6 +557,16 @@ export interface FarmPickedPayload {
   quantity: number
 }
 
+/** `fishing_result`, the answer to `fishing_cast` then `fishing_strike` (or `fishing_cancel`: no answer). docs/FISHING.md */
+export type FishingResultPayload =
+  | { outcome: 'caught'; fish: { key: 'roach' | 'perch' | 'trout' | 'koi' | 'golden_arowana'; rarity: 'common' | 'rare' | 'legendary' } }
+  | { outcome: 'missed'; reason: 'too_early' | 'too_late' | 'walked_away' }
+
+export interface FishingErrorPayload {
+  message: string
+  code: string
+}
+
 export interface FarmErrorPayload {
   message: string
   code: string

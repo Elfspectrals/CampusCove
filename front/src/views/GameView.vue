@@ -63,6 +63,7 @@ import GameStorageBoard from '../components/game/GameStorageBoard.vue'
 import GamePubQuizBoard from '../components/game/GamePubQuizBoard.vue'
 import GameQuiz from '../components/game/GameQuiz.vue'
 import GameMeterShot from '../components/game/GameMeterShot.vue'
+import GameFishing from '../components/game/GameFishing.vue'
 import GameMinimap from '../components/game/GameMinimap.vue'
 import GameDarts from '../components/game/GameDarts.vue'
 import GameCartButton from '../components/game/GameCartButton.vue'
@@ -93,6 +94,7 @@ import { useCityHousing } from '../composables/game/useCityHousing'
 import { useGameMovement } from '../composables/game/useGameMovement'
 import { useGameRealtime } from '../composables/game/useGameRealtime'
 import { useInteractionTargets } from '../composables/game/useInteractionTargets'
+import { useFishing } from '../composables/game/useFishing'
 import { useIntoxication } from '../composables/game/useIntoxication'
 import { useMinimap } from '../composables/game/useMinimap'
 import { usePlayerInventory } from '../composables/game/usePlayerInventory'
@@ -1200,6 +1202,15 @@ watch(zoneBuyerOpen, (buyer) => {
   if (!buyer && !document.pointerLockElement) requestPointerLock()
 })
 
+const fishing = useFishing({
+  getScene,
+  getCamera,
+  myPosition,
+  gameRoomRef,
+  say: (text) => survival.say(text),
+  onCast: () => sfx.play('whoosh'),
+  onCatch: () => sfx.play('petanque_point'),
+})
 const interactions = useInteractionTargets({
   myPosition,
   getCamera,
@@ -1221,8 +1232,9 @@ const interactions = useInteractionTargets({
     arms?.use('door')
     gameRoomRef.value?.send('door_toggle', { workKey: lot.key })
   },
-  // Fishing gameplay is not built yet: the spots only show their prompt.
-  onFishingSpot: () => window.alert('implement pechee'),
+  onFishingSpot: (spot) => fishing.interact(spot),
+  fishingAction: () => t(fishing.promptAction()),
+  fishingLineSpot: fishing.lineSpot,
   aimsAtStoreItem: () => storeTarget.value !== null,
   onStoreTarget: () => {
     if (activeFurniture.value?.store.hasCounter.value) activeFurniture.value.store.addTarget(useWithShift)
@@ -1955,6 +1967,7 @@ const movement = useGameMovement({
     petanque.tick()
     poolRace.tick(dt)
     poolSwim.tick(dt)
+    fishing.tick()
     if (!doorSigns.group.parent) getScene()?.add(doorSigns.group)
     minimap.tick()
     gps.tick()
@@ -2131,6 +2144,7 @@ const realtime = useGameRealtime({
   },
   voice: { onToken: voice.onToken, disconnect: voice.disconnect },
   farm: farm.handlers,
+  fishing: fishing.handlers,
   pubChallenge: pubChallenge.handlers,
 })
 const { switchingRoom } = realtime
@@ -2257,6 +2271,7 @@ onUnmounted(() => {
   storageWarehouse.dispose()
   window.clearInterval(doorSignTimer)
   doorSigns.dispose()
+  fishing.dispose()
   arms?.dispose()
   threadsMusic.dispose()
   zoneMusic?.dispose()
@@ -2874,6 +2889,7 @@ const crosshairClass = computed(() => {
       @accept="pubChallenge.accept"
       @decline="pubChallenge.decline"
     />
+    <GameFishing :state="fishing.state.value" />
     <GameMeterShot
       v-if="pubShots"
       :seed="pubShots.seed"

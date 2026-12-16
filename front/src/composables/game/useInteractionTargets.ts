@@ -1,6 +1,6 @@
 import { ref, type Ref } from 'vue'
 import * as THREE from 'three'
-import { findNearestFishingSpot, type FishingSpot } from '../../game/town/fishingSpots'
+import { usableFishingSpot, type FishingSpot } from '../../game/town/fishingSpots'
 import {
   findNearestHousingUnit,
   housingInteractPosition,
@@ -48,6 +48,10 @@ export interface InteractionTargetsDeps {
   onHousingDoor: () => void
   onWorkDoor: (lot: PublicLot) => void
   onFishingSpot: (spot: FishingSpot) => void
+  /** Label of the bubble over a fishing spot ("Fish", or "Strike" while a line is out). */
+  fishingAction: () => string
+  /** The spot the player's line is out at: it stays the target a little past its radius, so they can still strike. */
+  fishingLineSpot: () => FishingSpot | null
   /** Inside a store: an item is aimed at (its card says what a click does, so no bubble is drawn), and the click on it. */
   aimsAtStoreItem: () => boolean
   onStoreTarget: () => void
@@ -82,7 +86,7 @@ export function useInteractionTargets(deps: InteractionTargetsDeps) {
     const target = findNearestHousingUnit(x, z, deps.housingUnits.value, backDoors)
     deps.nearbyHousingUnit.value = target
     nearbyWork.value = target ? null : findNearestWorkDoor(x, z, workLots.value)
-    nearbyFishingSpot.value = target || nearbyWork.value ? null : findNearestFishingSpot(x, z, fishingSpots.value)
+    nearbyFishingSpot.value = target || nearbyWork.value ? null : usableFishingSpot(x, z, fishingSpots.value, deps.fishingLineSpot())
   }
 
   /** Use whatever the player stands at. Returns true if there was something. */
@@ -133,7 +137,7 @@ export function useInteractionTargets(deps: InteractionTargetsDeps) {
     const spot = nearbyFishingSpot.value
     if (spot) {
       const screen = projectToScreen(spot.lookAt[0], spot.lookAt[1] + 0.8, spot.lookAt[2])
-      return screen && { ...screen, action: 'Fish' }
+      return screen && { ...screen, action: deps.fishingAction() }
     }
     for (const source of deps.sources ?? []) {
       const prompt = source.prompt()

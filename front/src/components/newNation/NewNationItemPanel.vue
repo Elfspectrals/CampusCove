@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { ShopItem } from '../../api/itemShop'
 import { isPreviewOnlyItem } from '../../game/fishingPreviewItems'
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   buy: [item: ShopItem]
 }>()
 
+const { t } = useI18n()
 const previewOnly = computed(() => isPreviewOnlyItem(props.item))
 const legendaryGlow = computed(() =>
   props.rarity === Rarity.Legendary ? { boxShadow: `0 0 14px ${RARITY_META[Rarity.Legendary].glow}` } : undefined,
@@ -49,7 +51,7 @@ const legendaryGlow = computed(() =>
         <span
           :class="[rarityClass(rarity), 'cc-rarity-text mb-1 inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-widest cc-rarity-border']"
           :style="legendaryGlow"
-        >{{ RARITY_META[rarity].label }}</span>
+        >{{ t(`rarity.${rarity}`) }}</span>
         <p class="cc-eyebrow m-0 text-pool">
           {{ isApartmentItem(item) ? 'Apartment asset' : 'Skin & cosmetic' }}
         </p>

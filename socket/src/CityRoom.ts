@@ -22,6 +22,7 @@ import {
 import { onDoorReinforce, onLockpickCancel, onLockpickPress, onLockpickStart } from './lockpick.ts'
 import { onStorage } from './storage.ts'
 import { onBedSet } from './bed.ts'
+import { onFishingCancel, onFishingCast, onFishingStrike } from './fishing.ts'
 import { moveRejection, onJump, spendSprintStamina } from './movement.ts'
 import { onOrchardPick, onOrchardPickCancel, onOrchardPickStart } from './orchard.ts'
 import { onFarmPick, onFarmPickStart } from './farm.ts'
@@ -200,6 +201,9 @@ export class CityRoom extends Room implements GameRoom {
     this.onMessage('storage_deposit', (client, payload: ClientPayload) => void onStorage(this, client, 'deposit', payload))
     this.onMessage('storage_take', (client, payload: ClientPayload) => void onStorage(this, client, 'take', payload))
     this.onMessage('bed_set', (client, payload: ClientPayload) => void onBedSet(this, client, payload))
+    this.onMessage('fishing_cast', (client, payload: ClientPayload) => onFishingCast(this, client, payload))
+    this.onMessage('fishing_strike', (client) => onFishingStrike(this, client))
+    this.onMessage('fishing_cancel', (client) => onFishingCancel(this, client))
     this.onMessage('decorate_house', (client, payload: ClientPayload) => setDecoratedHouse(this, client, payload))
     this.onMessage('apartment_spawn_request', (client, payload: ClientPayload) => saveObject(this, client, payload, true))
     this.onMessage('apartment_transform_request', (client, payload: ClientPayload) => saveObject(this, client, payload, false))

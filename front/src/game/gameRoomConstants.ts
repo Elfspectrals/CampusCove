@@ -46,5 +46,9 @@ export const INTOXICATION_MAX = 100
 export const TIPSY_AT = 30
 export const DRUNK_AT = 60
 
+/** Fishing (same values as socket/src/fishing.ts): bobber flight, and the time to strike once it goes under. */
+export const FISHING_CAST_FLIGHT_MS = 600
+export const FISHING_BITE_WINDOW_MS = 900
+
 /** Close code of a connection an admin kicked; matches KICK_CLOSE_CODE in socket/src/admin.ts. */
 export const ADMIN_KICK_CLOSE_CODE = 4002

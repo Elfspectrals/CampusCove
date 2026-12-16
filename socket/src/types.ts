@@ -1,6 +1,7 @@
 // Shared shapes of the realtime server. Room helpers take a GameRoom (not CityRoom) so tests can pass fakes.
 import type { AdminPowers } from './adminPowers.ts'
 import type { DrinkFastSim } from './drinkFastSim.ts'
+import type { FishingSession } from './fishing.ts'
 import type { PubQuiz } from './pubQuiz.ts'
 import type { SportsPassPrices } from './sports/pass.ts'
 import type { SportsRoomState } from './sports/venues.ts'
@@ -92,6 +93,9 @@ export interface Player extends Vec3 {
   orchardPick: { tree: number, startedAt: number, tool: string | null, durationMs: number } | null
   farmPick: { plant: number, startedAt: number } | null
   lockpick: LockpickSession | null
+  /** Line in the water at a pond spot (src/fishing.ts, docs/FISHING.md). */
+  fishing: FishingSession | null
+  lastFishingCastAt: number
   lastPickStartAt: number
   lastStorageAt: number
   /** Job tool in hand, checked against the inventory (src/tools.ts, docs/TOOLS.md). */

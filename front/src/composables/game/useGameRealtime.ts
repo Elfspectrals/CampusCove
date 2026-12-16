@@ -74,6 +74,8 @@ import type {
   UserSeatedPayload,
   OrchardErrorPayload,
   FarmErrorPayload,
+  FishingErrorPayload,
+  FishingResultPayload,
   FarmPickedPayload,
   OrchardPickedPayload,
   ZoneSellErrorPayload,
@@ -448,6 +450,11 @@ export interface GameRealtimeDeps {
   farm: {
     onPicked: (data: FarmPickedPayload) => void
     onError: (data: FarmErrorPayload) => void
+  }
+  fishing: {
+    onBite: () => void
+    onResult: (data: FishingResultPayload) => void
+    onError: (data: FishingErrorPayload) => void
   }
   tasks: {
     onDone: (data: TaskDonePayload) => void
@@ -862,6 +869,9 @@ export function useGameRealtime(deps: GameRealtimeDeps) {
     room.onMessage('pickpocket_error', (data: PickpocketErrorPayload) => deps.pickpocket.onError(data))
     room.onMessage('farm_picked', (data: FarmPickedPayload) => deps.farm.onPicked(data))
     room.onMessage('farm_error', (data: FarmErrorPayload) => deps.farm.onError(data))
+    room.onMessage('fishing_bite', () => deps.fishing.onBite())
+    room.onMessage('fishing_result', (data: FishingResultPayload) => deps.fishing.onResult(data))
+    room.onMessage('fishing_error', (data: FishingErrorPayload) => deps.fishing.onError(data))
     room.onMessage('pub_shots_ready', (data: PubShotsReadyPayload) => deps.pubGames.onShotsReady(data))
     room.onMessage('pub_shots_result', (data: PubShotsResultPayload) => deps.pubGames.onShotsResult(data))
     room.onMessage('pub_darts_lobby', (data: PubDartsLobbyPayload) => deps.pubGames.onDartsLobby(data))

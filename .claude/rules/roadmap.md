@@ -407,10 +407,17 @@ Decision (2026-11-23, after a `red-team` review of `socket/` and `backend/`): fi
 - Kept on purpose (decided 2026-11-23): the pickpocket sends its windows to the client, since the gauge draws them; a bot can read them as it can read any timing game.
 - To do by the user: rotate the Stripe webhook secret committed in `cf3377c1` (`backend/.env.example`), if that value is used in production.
 
+## Fishing (doing)
+
+Fishing is the second job; rod and fish models exist. Spec in `docs/FISHING.md`.
+
+- [done] Catch and release judged by the socket (decided 2026-12-15, to match the other mini-games): the client sends `fishing_cast` / `fishing_strike`, the socket picks the bite time, judges the 0.9 s window (+250 ms network allowance) and the player's distance on its own clock, and rolls the fish by spot kind; the fish is let go. Covered by socket and front tests, not yet seen in a playtest.
+- [todo] Laravel adds the caught fish to the inventory, with the outcome the socket computed.
+- [todo] Fish and rods as items (catalog, shop, rod in hand), fish selling (run the `economist`), dedicated sounds.
+
 ## Later
 
 - Art direction overhaul (map, buildings, lights) from the references kept in `DA3D/` (folder prepared on 2026-12-01; a town model from Fab comes next, inspiration only).
-- Fishing as the second job (reuse the darts power meter or the Drink Fast balance bar; rod and fish models exist).
 - Real mobile version: touch input, mobile HUD, quality tier.
 - Versioned contracts: an OpenAPI spec for the Laravel API and a JSON Schema for socket messages, generated or validated in CI, replacing the hand-written `docs/*.md` contracts.
 
