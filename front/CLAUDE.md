@@ -22,6 +22,7 @@ Before touching `front/scripts/**` or `front/public/assets/**`, read `map-src/CL
 | `src/i18n/messages.ts` | Every user-facing string, English and French |
 | `src/seo/pages.ts` | Every indexable page |
 | `vercel.json`, `vite.config.ts` | Hosting routes and headers, build |
+| `src/telemetry/` | Error reports (`errorMonitoring.ts`, GlitchTip), audience events (`audience.ts`, Umami, `trackEvent`), the privacy filter of both (`scrub.ts`) |
 
 ## Rules: game (Three.js + Vue HUD)
 
@@ -69,6 +70,7 @@ Each line is a standing constraint. The full story and status are in `.claude/ru
 - **Chat is a bubble, no log (2026-11-11).** Voice mutes and volumes are saved per account in this browser.
 - **Shops (2026-11-10).** Every shop works the same way: items and shelves, a clerk at a counter, a basket. Shop furniture is editable decor props, not baked into the interior.
 - **Level editor.** Templates and zone files are committed JSON written by a dev-only Vite endpoint; production is read-only. Tweakpane is the approved panel dependency. Doc: `docs/MALL_EDITOR.md`.
+- **Telemetry (2026-12-17).** Errors and performance go to a self-hosted GlitchTip, the audience to a self-hosted Umami, both off without their variables. Every report passes `src/telemetry/scrub.ts`; Umami loads only through `whenConsented` and checks `hasConsented` before each send, so a withdrawal applies at once. A journey step is a typed event in `audience.ts`. Contract: `docs/TELEMETRY.md`. Roadmap: Error monitoring and audience measurement.
 - **Unit tests run on Node's test runner** (`node --experimental-strip-types --test`). No test framework is installed.
 
 ## Never do
@@ -84,6 +86,7 @@ Each line is a standing constraint. The full story and status are in `.claude/ru
 - Never add a setting that nothing obeys.
 - Never add a dependency without asking.
 - Never put a note or a doc under `public/`: the folder is served as is.
+- Never send a name, e-mail, account id, token or typed text in an audience event or an error report, and never call `window.umami` or Sentry outside `src/telemetry/`.
 
 ## Reference games and products
 

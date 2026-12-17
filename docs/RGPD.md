@@ -17,6 +17,8 @@ Personnes concernées : joueurs inscrits (18 ans et plus) ; visiteurs du site po
 | Temps réel | position, actions | Contrat | Session uniquement (mémoire) | Joueurs de la même zone |
 | Modération | `player_reports` (dont `details`, `decision_note`), sanctions (`banned_at`, `suspended_until`) | Intérêt légitime (6.1.f) ; DSA art. 16-17 | Signalement supprimé 1 an après décision, `details` effacé à la suppression du compte de l'auteur ; sanction : sa durée | Administrateurs |
 | Sécurité / anti-abus | IP (limitation de débit `throttle`, cache quelques minutes), journaux de l'hébergeur (IP, URL, date) | Intérêt légitime | Minutes pour le cache, 12 mois max pour les journaux | Hébergeurs |
+| Suivi des erreurs (GlitchTip auto-hébergé, `docs/TELEMETRY.md`) | message et pile d'appels de l'erreur, page sans paramètres d'URL, navigateur, système, étapes précédentes, temps de chargement. Ni utilisateur, ni IP, ni cookie, ni corps de requête, ni en-tête d'authentification, ni argument de fonction | Intérêt légitime (6.1.f) : corriger les bugs | 30 jours (`GLITCHTIP_MAX_EVENT_LIFE_DAYS`) | Éditeur (aucun sous-traitant) |
+| Mesure d'audience (Umami auto-hébergé, `docs/TELEMETRY.md`) | pages vues (chemin seul), référent sans paramètres, navigateur, système, écran, langue, pays, étapes du parcours (`sign_up`, `character_created`, `game_ready`, `gem_checkout_start`). Sans cookie ; l'IP n'est pas conservée | Consentement (6.1.a), bandeau `ConsentManager` | 25 mois (purge à mettre en place avant la production) | Éditeur (aucun sous-traitant) |
 | Ventes (non ouvertes) | transactions, factures | Obligation légale | 10 ans | Prestataire de paiement |
 | Démo de la boutique de gems (Stripe mode test, aucun argent débité, `docs/STRIPE.md`) | `gem_orders` : référence, pack, montant simulé, statuts et dates, identifiants Stripe de test, version des CGU ; `stripe_webhook_events` : id, type, essais (pas de payload). Ni e-mail transmis à Stripe, ni données de carte, ni IP | Contrat (6.1.b) | Vie du compte ; conservé (sans donnée identifiante) à l'anonymisation pour la cohérence du grand livre | Stripe Payments Europe (page de paiement de test) |
 
@@ -61,7 +63,7 @@ Les comptes administrateurs sont ceux de l'éditeur et ne sont pas purgés. Gard
 
 ## 6. Traceurs
 
-Aucun traceur soumis à consentement. Le stockage local utilisé est listé dans la page Cookies. Pour en ajouter un : passer `inUse: true` dans `front/src/privacy/consent.ts`, le charger uniquement via `whenConsented(...)`, mettre à jour la page Cookies (FR + EN).
+Un seul traceur soumis à consentement : la mesure d'audience Umami (catégorie `analytics`, `inUse` dès que `VITE_UMAMI_WEBSITE_ID` est défini). Elle ne dépose aucun cookie et n'écrit rien dans le navigateur, mais elle est traitée comme un traceur : chargée uniquement via `whenConsented(...)`, chaque envoi revérifie `hasConsented(...)`, donc un retrait l'arrête aussitôt. Le suivi des erreurs (GlitchTip) n'écrit rien dans le navigateur et ne transmet aucune donnée identifiante : il relève de l'intérêt légitime, sans consentement. Le stockage local utilisé est listé dans la page Cookies. Pour ajouter un traceur : sa catégorie dans `front/src/privacy/consent.ts`, chargement via `whenConsented(...)`, mise à jour de la page Cookies et de la politique de confidentialité (FR + EN).
 
 ## 7. Avant ouverture des ventes
 

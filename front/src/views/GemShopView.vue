@@ -21,6 +21,7 @@ import { ApiError } from '../api/http'
 import { fetchCurrentUser } from '../api/auth'
 import { useWalletBalances } from '../composables/useWalletBalances'
 import { formatPrice } from '../utils/gemCheckout'
+import { trackEvent } from '../telemetry/audience'
 import GemOrderHistory from '../components/shop/GemOrderHistory.vue'
 import GemPurchaseConfirmModal from '../components/shop/GemPurchaseConfirmModal.vue'
 import UiCurrency from '../components/ui/UiCurrency.vue'
@@ -97,6 +98,7 @@ async function confirmOrder() {
   try {
     // waits (bounded) while another tab or click of this player is preparing the same payment page
     const checkoutUrl = await startGemCheckout(pack.code, locale.value === 'fr' ? 'fr' : 'en')
+    trackEvent('gem_checkout_start', { pack: pack.code })
     // stays "submitting" while the browser leaves: no second click on the way to Stripe
     window.location.assign(checkoutUrl)
   } catch (e) {

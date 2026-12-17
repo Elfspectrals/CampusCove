@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as THREE from 'three'
 import { saveCharacterAppearance } from '../../api/characterAppearance'
+import { trackEvent } from '../../telemetry/audience'
 import { DEFAULT_SLOT_COLORS, fetchCharacterCosmetics, type CharacterCosmeticsState, type CosmeticColors } from '../../api/characterCosmetics'
 import {
   BUILDS,
@@ -75,6 +76,7 @@ async function save(): Promise<void> {
   error.value = null
   try {
     await saveCharacterAppearance({ ...choice })
+    if (props.mode === 'create') trackEvent('character_created')
     emit('saved', await fetchCharacterCosmetics())
   } catch {
     error.value = t('character.error')

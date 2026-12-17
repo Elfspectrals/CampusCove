@@ -58,7 +58,7 @@ function saveChoices() {
           <input v-model="analytics" type="checkbox" class="cc-check mt-1" :disabled="!CONSENT_CATEGORIES.analytics.inUse" />
           <span>
             <span class="block font-extrabold">{{ t('consent.analytics') }}</span>
-            <span class="block text-xs font-semibold text-mist">{{ t('consent.analyticsBody') }}</span>
+            <span class="block text-xs font-semibold text-mist">{{ t(CONSENT_CATEGORIES.analytics.inUse ? 'consent.analyticsBody' : 'consent.analyticsOff') }}</span>
           </span>
         </label>
       </div>

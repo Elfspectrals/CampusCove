@@ -44,6 +44,7 @@ Each line is a standing constraint. The full story and status are in `.claude/ru
 - **Uniforms and lent gear are forced by the socket**, not chosen by the client.
 - **The world manifest is required at boot.** The socket refuses to start without `WORLD_MANIFEST_URL` (dev: served by the front; production image: embedded).
 - **V1 size.** 15 to 20 players per city instance.
+- **Error reports (2026-12-17).** `src/instrument.ts` is the first import of `server.ts`. Every `console.warn` and `console.error` becomes a GlitchTip report, so a failed action keeps being logged with `console.warn` and its context. `telemetryScrub.ts` keeps no request header or body (the realtime secret, the join token). Contract: `docs/TELEMETRY.md`.
 
 ## Never do
 
@@ -54,6 +55,7 @@ Each line is a standing constraint. The full story and status are in `.claude/ru
 - Never add a message without type and range validation, a reach or zone check and a rate limit.
 - Never spread tunable numbers through handlers; they go in the feature's constants module.
 - Never store chat lines.
+- Never log a chat line, a token or a secret: every warning is sent as an error report.
 - Never ship game logic without a sibling test.
 
 ## Docs, skills, agents

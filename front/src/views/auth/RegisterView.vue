@@ -7,6 +7,7 @@ import { SITE, type Locale } from '../../seo/site'
 import * as authApi from '../../api/auth'
 import { ApiError } from '../../api/http'
 import { storeAuth } from '../../api/session'
+import { trackEvent } from '../../telemetry/audience'
 import UiAuthCard from '../../components/ui/UiAuthCard.vue'
 import UiIcon from '../../components/ui/UiIcon.vue'
 import UiPasswordInput from '../../components/ui/UiPasswordInput.vue'
@@ -72,6 +73,7 @@ async function submit() {
       age_confirmed: ageConfirmed.value,
     })
     storeAuth(res.user, res.token)
+    trackEvent('sign_up', { invited: referralCode.value.trim() !== '' })
     router.push({ name: 'home' })
   } catch (e) {
     if (e instanceof ApiError && Object.keys(e.fieldErrors).length > 0) {

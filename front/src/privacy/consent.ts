@@ -1,16 +1,18 @@
 /**
- * Consent manager (CNIL / ePrivacy). Today CampusCove sets no tracker that needs consent, so the banner never
- * shows on its own; the "Manage cookies" dialog stays reachable from the footer.
+ * Consent manager (CNIL / ePrivacy). The only tracker that needs consent is the Umami audience measurement
+ * (`telemetry/audience.ts`): when it is configured, the banner asks every visitor, with "Reject all" as easy as
+ * "Accept all", and asks again after 6 months. Without it the banner never shows on its own; the "Manage cookies"
+ * dialog stays reachable from the footer.
  *
- * Adding a tracker later: set `inUse: true` on its category, and load it only inside `whenConsented(...)`.
- * The banner then asks every visitor, with "Reject all" as easy as "Accept all", and asks again after 6 months.
+ * A tracker loads only inside `whenConsented(...)` and checks `hasConsented(...)` before each send.
  */
 import { computed, ref } from 'vue'
 
 export type ConsentCategory = 'analytics'
 
 export const CONSENT_CATEGORIES: Record<ConsentCategory, { inUse: boolean }> = {
-  analytics: { inUse: false },
+  // Umami is on when its site id is set (telemetry/audience.ts)
+  analytics: { inUse: Boolean(import.meta.env?.VITE_UMAMI_WEBSITE_ID) },
 }
 
 interface StoredConsent {
@@ -61,11 +63,13 @@ export function saveConsent(choices: Record<ConsentCategory, boolean>) {
   for (const l of listeners) if (choices[l.category]) l.run()
 }
 
-/**
- * Runs `run` once the visitor has accepted `category` (now or later). Never before.
- * @public entry point for the first tracker that needs consent; unused while none is in use.
- */
+/** Runs `run` once the visitor has accepted `category` (now or later). Never before. */
 export function whenConsented(category: ConsentCategory, run: () => void) {
   if (stored.value?.choices[category]) run()
   else listeners.push({ category, run })
+}
+
+/** Whether the visitor accepts `category` right now, so a withdrawal stops a tracker at its next send. */
+export function hasConsented(category: ConsentCategory): boolean {
+  return stored.value?.choices[category] === true
 }
