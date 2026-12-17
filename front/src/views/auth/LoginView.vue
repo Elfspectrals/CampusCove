@@ -39,6 +39,7 @@ async function submit() {
         <label for="login-email" class="cc-label">{{ t('auth.email') }}</label>
         <input
           id="login-email"
+          data-cy="login-email"
           v-model="email"
           type="email"
           inputmode="email"
@@ -54,13 +55,13 @@ async function submit() {
       </div>
       <div>
         <label for="login-password" class="cc-label">{{ t('auth.password') }}</label>
-        <UiPasswordInput id="login-password" v-model="password" required autocomplete="current-password" :aria-invalid="!!error" @input="error = ''" />
+        <UiPasswordInput id="login-password" data-cy="login-password" v-model="password" required autocomplete="current-password" :aria-invalid="!!error" @input="error = ''" />
         <RouterLink :to="{ name: 'forgot-password' }" class="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-fog underline underline-offset-4 transition-colors hover:text-sun">{{ t('auth.login.forgot') }}</RouterLink>
       </div>
 
-      <p v-if="error" class="cc-alert cc-alert-error m-0" role="alert"><UiIcon name="alert" :size="18" /> {{ error }}</p>
+      <p v-if="error" data-cy="login-error" class="cc-alert cc-alert-error m-0" role="alert"><UiIcon name="alert" :size="18" /> {{ error }}</p>
 
-      <button type="submit" :disabled="loading" class="cc-btn cc-btn-sun cc-btn-lg w-full">
+      <button type="submit" data-cy="login-submit" :disabled="loading" class="cc-btn cc-btn-sun cc-btn-lg w-full">
         <UiIcon v-if="!loading" name="play" :size="18" fill />
         {{ loading ? t('auth.login.submitting') : t('auth.login.submit') }}
       </button>

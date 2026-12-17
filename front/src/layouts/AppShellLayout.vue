@@ -263,6 +263,7 @@ watch(
             <button
               type="button"
               class="flex min-h-11 items-center gap-2 rounded-xl border border-line/10 py-1 pl-1 pr-2 transition-colors hover:bg-line/5"
+              data-cy="profile-menu"
               :aria-expanded="profileOpen"
               aria-haspopup="menu"
               @click="profileOpen = !profileOpen"
@@ -314,6 +315,7 @@ watch(
                 type="button"
                 role="menuitem"
                 class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-coral transition-colors hover:bg-coral/10"
+                data-cy="logout"
                 @click="logout"
               >
                 <UiIcon name="logout" :size="18" :stroke-width="1.75" /> {{ t('nav.logout') }}

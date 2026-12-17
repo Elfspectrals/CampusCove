@@ -34,6 +34,7 @@ make up-build
 | `make set-money ACCOUNT=1 CURRENCY=coins SUM=2000` | Solde (id ou email) |
 | `make fill-outfit ACCOUNT=1` | Starter wearables + outfit |
 | `make test` | Tests backend |
+| `make test-all` | Tous les tests avec leur couverture, puis un récapitulatif (voir [Tests](#tests)) |
 | `make stripe-secret` | Secret webhook `whsec_…` de la Stripe CLI Docker |
 | `make stripe-listen` / `stripe-logs` / `stripe-stop` | Relais des webhooks Stripe de test en arrière-plan : démarrer / suivre les logs / arrêter |
 | `make gems-reconcile ORDER=<id>` | Resynchroniser une commande de gems avec Stripe |
@@ -46,6 +47,49 @@ make up-build
 | `make texture-parts` | Redécoupe en types recolorables (briques / joints…) toutes les textures et tous les décors |
 
 `CURRENCY` : `coins` ou `premium`. Relog après `set-admin`.
+
+## Tests
+
+```bash
+make up         # la stack doit tourner (API Laravel, base de test)
+make test-all
+```
+
+`make test-all` lance les quatre suites l'une après l'autre. Chaque suite affiche ses tests et son résumé de couverture. Une suite qui échoue n'arrête pas les suivantes. À la fin, un tableau récapitule le résultat, le % de lignes couvertes, la durée et le rapport HTML de chaque suite. Le code de sortie vaut 1 si une suite a échoué ou n'a pas pu tourner.
+
+| Suite | Outil | Couverture | Commande seule | Rapport HTML |
+|---|---|---|---|---|
+| Backend | PHPUnit (feature + unit) dans le conteneur `backend` | pcov | `make test-coverage` (`make test` sans couverture) | `backend/coverage/html/index.html` |
+| Socket | Test runner de Node via `tsx` | c8 | `cd socket && npm run test:coverage` (`npm test` sans couverture) | `socket/coverage/index.html` |
+| Front unitaire | Test runner de Node (`*.test.ts`) | c8 | `cd front && npm run test:coverage` (`npm run test:unit` sans couverture) | `front/coverage/unit/index.html` |
+| Front e2e | Cypress (navigateur Electron, sans fenêtre) | istanbul | `make test-e2e` (`make test-e2e OPEN=1` ouvre la fenêtre Cypress) | `front/coverage/e2e/index.html` |
+
+La couverture unitaire compte tous les fichiers `.ts` de `src/`, y compris ceux qu'aucun test ne charge (à 0 %). La couverture e2e ne compte que les fichiers que le navigateur a chargés pendant le parcours, fichiers `.vue` compris.
+
+Sans `make up`, le backend et l'e2e sont marqués « Not run ». Le socket et le front unitaire tournent quand même.
+
+`make test-coverage` lance PHPUnit sur une copie du backend dans le conteneur (`backend/docker/test-in-container.sh`). Sous Docker Desktop pour Windows, PHP ne liste qu'une partie des gros dossiers du montage : depuis `/var/www/html`, la couverture ne comptait que 131 fichiers de `app/` sur 218. La copie prend une dizaine de secondes, et les rapports sont recopiés dans `backend/coverage/`.
+
+### Tests e2e (Cypress)
+
+Les specs sont dans `front/cypress/e2e/` et visent la vraie stack :
+
+| Spec | Parcours |
+|---|---|
+| `public.cy.ts` | Landing EN et `/fr`, page 404, redirection d'une page privée sans compte, style choisi gardé après un rechargement |
+| `auth.cy.ts` | Inscription refusée sans consentements (sans appel API), inscription réelle jusqu'à `/home`, mauvais mot de passe, connexion puis déconnexion par le menu profil |
+| `player.cy.ts` | Nom du joueur sur `/home`, `/login` renvoie vers `/home` une fois connecté, `/game` s'ouvre sur son écran de chargement |
+
+`npm run test:e2e` (`front/cypress/run.mjs`) :
+
+1. vérifie que l'API répond sur `localhost:8000` ;
+2. inscrit deux joueurs jetables (`e2e…@campuscove.test`), que les specs lisent avec `cy.env()` : `account` reste connecté tout le run, `signInAccount` sert au test de connexion. Une connexion ferme toutes les autres sessions du compte, d'où ce deuxième joueur ;
+3. démarre un serveur Vite en mode `e2e` sur le port **5174**, qui instrumente `src/` pour la couverture (le front de `make up` sur 5173 n'est pas touché) ;
+4. lance Cypress, supprime les joueurs créés, écrit le rapport de couverture.
+
+Les éléments visés par les tests portent un attribut `data-cy` : le garder quand on retouche une page, et en ajouter un pour un nouveau test plutôt que viser une classe ou un texte. Les inscriptions et connexions sont limitées à 10 par minute et par IP, et un run en fait environ 6 : attendre une minute avant de relancer, sinon l'API répond 429.
+
+Le binaire de Cypress (environ 500 Mo, dans le cache de l'utilisateur) s'installe avec `make front-install`. L'e2e tourne sur la machine hôte, pas dans les conteneurs.
 
 ## Stripe — boutique de gems (facultatif)
 
@@ -122,7 +166,7 @@ DOCKER_CONTEXT=cc make prod-up
 
 Éditeur de niveau, boutiques du mall et zones du monde ouvert (`/admin/editor`) : mode d'emploi dans [docs/MALL_EDITOR.md](docs/MALL_EDITOR.md).
 
-Garde-fous : `cd front && npx knip` (code / exports morts), `make typecheck`, `npm run test:unit`, `make test`.
+Garde-fous : `cd front && npx knip` (code / exports morts), `make typecheck`, `make test-all`.
 
 ## Assets 3D (Blender)
 

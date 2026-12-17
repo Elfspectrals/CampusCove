@@ -68,3 +68,11 @@ map-src/*
 map-src/CampusCove/*
 !map-src/CampusCove/*.py
 !map-src/CampusCove/bus_route.json
+
+# --- Test reports (make test-all) ---
+front/coverage
+socket/coverage
+backend/coverage
+front/cypress/screenshots
+front/cypress/videos
+front/cypress/downloads

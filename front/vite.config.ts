@@ -1,14 +1,24 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import istanbul from 'vite-plugin-istanbul'
 import wasm from 'vite-plugin-wasm'
 import { mallTemplatesDev } from './build/mallTemplatesDev'
 import { seoPrerender } from './build/seoPrerender'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Rapier ships its physics as a separate .wasm (compiled while it streams, cached across deploys) instead of the
   // compat build's 2 MB of base64 inside the game chunk. Pre-bundling would inline it again, so it is excluded.
-  plugins: [vue(), wasm(), seoPrerender(), mallTemplatesDev()],
+  // Mode `e2e` (scripts/e2e.mjs only) instruments src/ so the Cypress run can report which code it went through.
+  plugins: [
+    vue(),
+    wasm(),
+    seoPrerender(),
+    mallTemplatesDev(),
+    ...(mode === 'e2e' ? [istanbul({ include: ['src/**/*.{ts,vue}'], exclude: ['**/*.test.ts'], extension: ['.ts', '.vue'] })] : []),
+  ],
+  // istanbul needs source maps to point its counters at the right lines; said here, it stops warning about it
+  ...(mode === 'e2e' ? { build: { sourcemap: true } } : {}),
   optimizeDeps: { exclude: ['@dimforge/rapier3d'] },
   server: {
     // Docker on Windows gives no file events, so the dev container polls (CHOKIDAR_USEPOLLING). Polling every file each
@@ -38,4 +48,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

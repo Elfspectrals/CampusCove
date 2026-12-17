@@ -20,6 +20,7 @@ const { t } = useI18n()
         class="sr-only"
         type="radio"
         name="theme"
+        :data-cy="`theme-${id}`"
         :value="id"
         :checked="activeTheme === id"
         @change="setTheme(id)"
