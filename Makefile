@@ -190,7 +190,7 @@ GLITCHTIP_PORT ?= 8010
 UMAMI_PORT ?= 3010
 
 telemetry-up: front-install socket-install ## Start the stack with GlitchTip (localhost:8010) and Umami (localhost:3010)
-	$(TELEMETRY) up -d
+	$(TELEMETRY) up -d --build
 	@echo "GlitchTip: http://localhost:$(GLITCHTIP_PORT)  Umami: http://localhost:$(UMAMI_PORT)  (setup: docs/TELEMETRY.md)"
 
 telemetry-logs: ## Follow the GlitchTip and Umami logs

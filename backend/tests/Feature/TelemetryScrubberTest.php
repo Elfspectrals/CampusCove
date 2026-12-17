@@ -17,6 +17,8 @@ class TelemetryScrubberTest extends TestCase
 {
     public function test_reports_are_scrubbed_and_never_read_a_request_body(): void
     {
+        // phpunit.xml wins over a DSN that the dev container copied into .env: tests never report
+        $this->assertEmpty(config('sentry.dsn'));
         $this->assertSame([TelemetryScrubber::class, 'beforeSend'], config('sentry.before_send'));
         $this->assertSame([TelemetryScrubber::class, 'beforeSend'], config('sentry.before_send_transaction'));
         $this->assertSame([TelemetryScrubber::class, 'beforeBreadcrumb'], config('sentry.before_breadcrumb'));

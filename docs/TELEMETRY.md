@@ -36,7 +36,7 @@ Trois conteneurs de plus : `glitchtip` (web et worker dans un seul conteneur, t�
    SENTRY_TRACES_SAMPLE_RATE=1.0
    ```
 
-4. `make telemetry-up` (recrée les conteneurs avec les nouvelles variables ; `docker compose restart` ne relit pas le `.env`). Ouvrir http://localhost:5173 : le bandeau de consentement apparaît dès que `UMAMI_WEBSITE_ID` est renseigné.
+4. `make telemetry-up` (reconstruit les images et recrée les conteneurs avec les nouvelles variables ; `docker compose restart` ne relit pas le `.env`). Au démarrage, le conteneur de l'API recopie les variables `SENTRY_*` dans `backend/.env` : `php artisan serve` ne transmet pas l'environnement du conteneur au serveur web. Ouvrir http://localhost:5173 : le bandeau de consentement apparaît dès que `UMAMI_WEBSITE_ID` est renseigné.
 
 Un bloqueur de publicités peut bloquer le script Umami ou le chunk Sentry : le site fonctionne alors sans mesure, c'est voulu.
 
