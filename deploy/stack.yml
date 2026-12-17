@@ -1,0 +1,184 @@
+# Docker Swarm stack of a release, deployed by deploy/release.sh from .github/workflows/release.yml.
+# Same services as docker-compose.prod.yml, from the release's images in the registry.
+# Each service only gets the secrets it needs:
+#   backend, scheduler  campuscove_env_<version>         the whole env file (.env.prod)
+#   socket              campuscove_socket_env_<version>  its three keys of that file
+#   postgres            campuscove_db_password           fixed, so a release does not restart the database
+#   caddy               none
+# A failed update (task crash or failing healthcheck within 30 s) rolls the service back, and
+# release.sh then puts the whole stack back on the previous release.
+
+x-backend-env: &backend-env
+  APP_NAME: CampusCove
+  APP_ENV: production
+  APP_DEBUG: "false"
+  DOMAIN: ${DOMAIN:?}
+  APP_URL: https://${DOMAIN}
+  FRONTEND_URL: https://${DOMAIN}
+  CORS_ALLOWED_ORIGINS: https://${DOMAIN}
+  LOG_CHANNEL: stderr
+  SESSION_SECURE_COOKIE: "true"
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_DATABASE: campus_cove
+  DB_USERNAME: campuscove
+  REALTIME_INTERNAL_URL: http://socket:3000
+  REQUIRED_ENV: APP_KEY POSTGRES_PASSWORD REALTIME_SHARED_SECRET
+
+x-backend-files: &backend-files
+  secrets:
+    - source: app_env
+      target: app_env
+  configs:
+    - source: load_env
+      target: /load-env.sh
+
+x-update: &update
+  parallelism: 1
+  monitor: 30s
+  failure_action: rollback
+
+x-rollback: &rollback
+  parallelism: 1
+  order: stop-first
+
+services:
+  caddy:
+    image: ${IMAGE_PREFIX:?}/caddy:${VERSION:?}
+    environment:
+      DOMAIN: ${DOMAIN}
+    # Host mode keeps the visitor's IP (bans, bot score).
+    ports:
+      - { target: 80, published: 80, protocol: tcp, mode: host }
+      - { target: 443, published: 443, protocol: tcp, mode: host }
+      - { target: 443, published: 443, protocol: udp, mode: host }
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    deploy:
+      replicas: 1
+      # The new Caddy cannot bind 80/443 while the old one holds them: a few seconds of downtime.
+      update_config: { <<: *update, order: stop-first }
+      rollback_config: *rollback
+
+  # Each new backend task migrates and seeds before PHP-FPM starts, so the new code never serves
+  # the old schema. An update starts one task at a time; on the very first deploy the two replicas
+  # may race, the loser exits on a duplicate table and its restart finds the schema done.
+  # (No --isolated: its lock lives in the database cache, whose table the first run creates.)
+  # Migrations must keep the previous release working (add, then drop in a later release),
+  # since a rollback does not undo them.
+  backend:
+    <<: *backend-files
+    image: ${IMAGE_PREFIX}/backend:${VERSION}
+    environment: *backend-env
+    entrypoint: ["sh", "/load-env.sh", "entrypoint.prod.sh"]
+    command:
+      - sh
+      - -c
+      - >-
+        php artisan migrate --force
+        && php artisan db:seed --class=ShopSeeder --force
+        && php artisan db:seed --class=HousingUnitSeeder --force
+        && exec php-fpm
+    volumes:
+      - backend_storage:/var/www/html/storage/app
+    # FPM answers and Laravel reaches the database (runs on the config cached at start).
+    healthcheck:
+      test: ["CMD-SHELL", "SCRIPT_NAME=/ping SCRIPT_FILENAME=/ping REQUEST_METHOD=GET cgi-fcgi -bind -connect 127.0.0.1:9000 | grep -q pong && php artisan migrate:status > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
+    deploy:
+      replicas: 2
+      # Uploads are on a local volume: keep the backend on the manager.
+      placement:
+        constraints: [node.role == manager]
+      update_config: { <<: *update, order: start-first }
+      rollback_config: *rollback
+
+  # Timed commands: a single replica, so a tax is never collected twice.
+  scheduler:
+    <<: *backend-files
+    image: ${IMAGE_PREFIX}/backend:${VERSION}
+    environment: *backend-env
+    entrypoint: ["sh", "/load-env.sh", "entrypoint.prod.sh"]
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      disable: true
+    deploy:
+      replicas: 1
+      update_config: { <<: *update, order: stop-first }
+      rollback_config: *rollback
+
+  # Live game state is in memory: one instance at a time, never two behind the same name.
+  socket:
+    image: ${IMAGE_PREFIX}/socket:${VERSION}
+    entrypoint: ["sh", "/load-env.sh"]
+    command: ["node", "--import", "tsx", "server.ts"]
+    environment:
+      BACKEND_API_URL: http://caddy:8080/api
+      REQUIRED_ENV: REALTIME_SHARED_SECRET
+    secrets:
+      - source: socket_env
+        target: app_env
+    configs:
+      - source: load_env
+        target: /load-env.sh
+    deploy:
+      replicas: 1
+      update_config: { <<: *update, order: stop-first }
+      rollback_config: *rollback
+
+  # Its spec does not depend on the release, so a deploy leaves it running.
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: campus_cove
+      POSTGRES_USER: campuscove
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campuscove -d campus_cove"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    deploy:
+      replicas: 1
+      # The data volume lives on the manager.
+      placement:
+        constraints: [node.role == manager]
+      update_config: { <<: *update, order: stop-first }
+      rollback_config: *rollback
+
+secrets:
+  app_env:
+    external: true
+    name: campuscove_env_${VERSION}
+  socket_env:
+    external: true
+    name: campuscove_socket_env_${VERSION}
+  db_password:
+    external: true
+    name: campuscove_db_password
+
+configs:
+  load_env:
+    file: ./load-env.sh
+    # Named by content: a config cannot change, and two releases may ship different wrappers.
+    name: campuscove_load_env_${LOAD_ENV_HASH:?}
+
+volumes:
+  postgres_data:
+  backend_storage:
+  caddy_data:
+  caddy_config:

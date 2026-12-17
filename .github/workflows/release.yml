@@ -1,0 +1,224 @@
+name: Release
+
+# A tag v1.4.0 tests the code, builds and pushes the three images as :v1.4.0 to GHCR, then
+# deploys that release to the Docker Swarm manager over SSH (deploy/release.sh).
+# Run it by hand with a released tag to put that release back in production (rollback).
+#
+# Setup, once. GitHub environment `swarm-production` (only v* tags may deploy to it):
+#   secret   ENV_FILE_CONTENT  the production env file (keys of .env.prod.example, shell-safe values)
+#   secret   SSH_PRIVATE_KEY   key of the deploy user on the Swarm manager
+#   secret   SSH_KNOWN_HOSTS   `ssh-keyscan <manager>`, checked by hand once
+#   variable MANAGER_HOST      address of the Swarm manager
+#   variable DEPLOY_USER       SSH user, `deploy` when unset
+#   variable DOMAIN            public host name, the only place it is set
+# Server: `docker swarm init`, a `deploy` user in the docker group, 80/tcp, 443/tcp, 443/udp open.
+# Migrations are not undone by a rollback: a release must keep the previous one working.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released tag to deploy again, e.g. v1.3.0"
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+  STACK: campuscove
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: campus_cove_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: secret
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::Release tags look like v1.4.0"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.3"
+          extensions: pdo_pgsql, intl, zip, gd, bcmath
+          coverage: none
+
+      - name: Backend tests
+        working-directory: backend
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+      # Same major as socket/Dockerfile.prod.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20"
+
+      - name: Socket tests
+        working-directory: socket
+        run: |
+          npm ci
+          npm test
+
+      # The front tests strip TypeScript types natively (Node 22.6+); the front only runs in browsers.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Front tests
+        working-directory: front
+        run: |
+          npm ci
+          npm run test:unit
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: backend
+            context: backend
+            build-contexts: ""
+          - image: socket
+            context: socket
+            build-contexts: world=front/public/assets
+          - image: caddy
+            context: front
+            build-contexts: deploy=deploy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Image name and domain
+        id: image
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+        run: |
+          [[ "$DOMAIN" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::Set the DOMAIN variable (host name only)"; exit 1; }
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Dockerfile.prod
+          build-contexts: ${{ matrix.build-contexts }}
+          build-args: VITE_SITE_URL=https://${{ vars.DOMAIN }}
+          push: true
+          tags: ${{ steps.image.outputs.prefix }}/${{ matrix.image }}:${{ env.VERSION }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    needs: build
+    if: >-
+      !cancelled() && (needs.build.result == 'success'
+      || (github.event_name == 'workflow_dispatch' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-latest
+    # Restricted to v* tags in the repository settings: no branch can read its secrets.
+    environment: swarm-production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      MANAGER_HOST: ${{ vars.MANAGER_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER || 'deploy' }}
+      DOMAIN: ${{ vars.DOMAIN }}
+    steps:
+      - name: Check the inputs
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Release tags look like v1.4.0"; exit 1; }
+          [[ "$DOMAIN" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::Set the DOMAIN variable (host name only)"; exit 1; }
+          [[ "$MANAGER_HOST" =~ ^[A-Za-z0-9.:-]+$ ]] || { echo "::error::Set the MANAGER_HOST variable"; exit 1; }
+          [[ "$DEPLOY_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::DEPLOY_USER is not a user name"; exit 1; }
+          echo "TARGET=$DEPLOY_USER@$MANAGER_HOST" >> "$GITHUB_ENV"
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      # The deploy files of the release being deployed, not of the ref the run started from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.VERSION }}
+
+      - name: Check the release's images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in backend socket caddy; do
+            docker buildx imagetools inspect "$IMAGE_PREFIX/$image:$VERSION" > /dev/null \
+              || { echo "::error::$IMAGE_PREFIX/$image:$VERSION is not in the registry"; exit 1; }
+          done
+          docker logout ghcr.io
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+
+      - name: Create the release's secrets on the manager
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE_CONTENT }}
+        run: |
+          # A Docker secret never changes: each release gets its own, created once.
+          create_secret() {
+            ssh "$TARGET" "docker secret inspect '$1' > /dev/null 2>&1 || docker secret create '$1' -"
+          }
+          env_file=$(printf '%s\n' "$ENV_FILE_CONTENT" | tr -d '\r')
+          db_password=$(printf '%s\n' "$env_file" | sed -n 's/^POSTGRES_PASSWORD=//p' | tail -n 1 | sed "s/^[\"']//; s/[\"']\$//")
+          [ -n "$db_password" ] || { echo "::error::POSTGRES_PASSWORD missing from ENV_FILE_CONTENT"; exit 1; }
+
+          printf '%s\n' "$env_file" | create_secret "campuscove_env_$VERSION"
+          printf '%s\n' "$env_file" \
+            | grep -E '^(REALTIME_SHARED_SECRET|CLOUDFLARE_ORIGIN_SECRET|CLOUDFLARE_ENFORCE_ORIGIN)=' \
+            | create_secret "campuscove_socket_env_$VERSION"
+          # Not versioned: PostgreSQL only reads it when the data directory is created.
+          printf '%s' "$db_password" | create_secret campuscove_db_password
+
+      - name: Deploy, roll the whole stack back on failure
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ssh "$TARGET" "mkdir -p ~/campuscove/$VERSION"
+          scp deploy/stack.yml deploy/load-env.sh deploy/wait-rollout.sh deploy/release.sh "$TARGET:~/campuscove/$VERSION/"
+          printf '%s' "$GH_TOKEN" | ssh "$TARGET" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh "$TARGET" "IMAGE_PREFIX='$IMAGE_PREFIX' DOMAIN='$DOMAIN' sh ~/campuscove/$VERSION/release.sh '$STACK' '$VERSION'"
+
+      - name: Log the manager out of the registry
+        if: always()
+        run: ssh "$TARGET" "docker logout ghcr.io" || true
