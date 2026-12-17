@@ -54,6 +54,8 @@ export const legalFr: LegalDocs = {
           'Position et actions en temps réel : transmises aux autres joueurs de la même zone pendant la partie, non conservées après la session (exécution du contrat).',
           'Signalements et sanctions : contenu du signalement, joueurs concernés, décision de modération — pour la sécurité de la communauté (intérêt légitime, art. 6.1.f).',
           'Journaux techniques de l’hébergeur (adresse IP, date, page demandée) : sécurité et lutte contre les abus (intérêt légitime). Le parrainage n’utilise jamais l’adresse IP.',
+          'Rapports d’erreur : quand le site, le serveur de jeu ou l’API rencontre une erreur, un rapport (message d’erreur, page sans ses paramètres d’URL, versions du navigateur et du système, étapes qui y ont mené, temps de chargement) est envoyé à notre service de suivi des erreurs, GlitchTip, hébergé par nos soins. Il ne contient ni e-mail, ni pseudonyme, ni adresse IP, ni texte saisi — pour trouver et corriger les bugs (intérêt légitime, art. 6.1.f).',
+          'Mesure d’audience, seulement si vous l’acceptez : pages visitées (sans leurs paramètres d’URL), site d’origine, navigateur, système, taille d’écran, langue, pays, et grandes étapes du jeu (inscription, personnage créé, jeu chargé et son temps de chargement, paiement de gems commencé) — avec Umami, hébergé par nos soins, sans cookie et sans conserver votre adresse IP — pour comprendre l’usage du site et l’améliorer (consentement, art. 6.1.a).',
           'Achats (si activés) : historique des transactions et factures — obligations comptables (obligation légale). Les données de carte bancaire sont traitées uniquement par le prestataire de paiement, jamais par nous.',
           'Démonstration de la boutique de gems (mode test de Stripe, aucun argent débité) : référence de commande, pack, montant simulé, date, état du paiement de test, des remboursements et des contestations simulés, références Stripe de test — pour créditer les gems dans le jeu (exécution du contrat). Aucune donnée vous concernant (e-mail, nom) n’est transmise à Stripe ; nous ne conservons ni adresse IP ni copie des messages de Stripe.',
         ],
@@ -62,7 +64,7 @@ export const legalFr: LegalDocs = {
         heading: 'Ce que nous ne faisons pas',
         items: [
           'Aucune publicité, aucun profilage publicitaire, aucune revente de données.',
-          'Aucun traceur de mesure d’audience ou de réseau social n’est déposé à ce jour.',
+          'Aucun traceur de réseau social, et aucune mesure d’audience sans votre accord.',
           'Aucune décision automatisée produisant des effets juridiques (art. 22 RGPD).',
         ],
       },
@@ -80,6 +82,8 @@ export const legalFr: LegalDocs = {
           'Signalements : supprimés 1 an après la décision ; le texte d’un signalement est effacé dès la suppression du compte de son auteur. Sanctions : durée de la sanction.',
           'Pièces comptables : 10 ans (Code de commerce, art. L123-22).',
           'Journaux techniques : 12 mois maximum.',
+          'Rapports d’erreur : 30 jours.',
+          'Mesure d’audience : 25 mois maximum.',
         ],
       },
       {
@@ -92,6 +96,7 @@ export const legalFr: LegalDocs = {
           `Envoi des e-mails : ${SITE.mailProvider}.`,
           `Page de paiement de démonstration (boutique de gems, mode test uniquement) : ${SITE.paymentProvider}. Seule une référence de commande lui est transmise ; ce que vous saisissez sur sa page de test relève de sa propre politique de confidentialité.`,
           'Polices de caractères : hébergées sur nos propres serveurs, aucune requête n’est envoyée à Google.',
+          'Suivi des erreurs et mesure d’audience : GlitchTip et Umami, hébergés par nos soins ; rien n’est transmis à leurs éditeurs.',
           'Les autres joueurs voient votre pseudonyme, votre apparence, votre position en jeu et votre logement si vous les y invitez.',
         ],
       },
@@ -139,7 +144,7 @@ export const legalFr: LegalDocs = {
         heading: 'Notre approche',
         paragraphs: [
           `${SITE.name} n’utilise aucun cookie publicitaire, de mesure d’audience ou de réseau social. Nous utilisons uniquement le stockage local de votre navigateur (localStorage) pour des besoins strictement nécessaires au service que vous demandez ; ils sont exemptés de consentement (article 82 de la loi Informatique et Libertés, lignes directrices de la CNIL).`,
-          'Si un traceur soumis à consentement est ajouté à l’avenir, un bandeau vous permettra de l’accepter ou de le refuser aussi simplement, avant tout dépôt, et vous pourrez changer d’avis à tout moment via le lien « Gérer les cookies » en bas de page.',
+          'La mesure d’audience (Umami, hébergé par nos soins) ne dépose aucun cookie et n’écrit rien dans votre navigateur. Elle n’est pourtant chargée qu’après votre accord, donné dans un bandeau où refuser est aussi simple qu’accepter, et vous pouvez changer d’avis à tout moment via le lien « Gérer les cookies » en bas de page : elle s’arrête aussitôt.',
         ],
       },
       {
@@ -152,6 +157,12 @@ export const legalFr: LegalDocs = {
           'cc_graphics_quality, cc_graphics_overrides, cc.options, cc.reducedEffects, cc.comfort, cc.voice, cc.voiceMuted, cc.voiceVolumes — réglages des graphismes, de la souris, du son, d’accessibilité et du chat vocal du jeu, joueurs que tu as coupés ou dont tu as changé le volume — jusqu’à suppression.',
           'cc_keybindings — tes touches personnalisées (Paramètres) — jusqu’à suppression ou remise par défaut.',
           'campus_cove_admin_mode, cc.admin.worldPlanner.v1 — outils d’administration (comptes administrateurs uniquement).',
+        ],
+      },
+      {
+        heading: 'Suivi des erreurs',
+        paragraphs: [
+          'Le script de suivi des erreurs (GlitchTip, hébergé par nos soins) n’écrit rien dans votre navigateur. Il n’envoie un rapport, sans donnée vous identifiant, que lorsqu’une erreur survient ou pour mesurer un temps de chargement (voir la politique de confidentialité).',
         ],
       },
       {

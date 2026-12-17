@@ -48,7 +48,12 @@ import App from './App.vue'
 import { applySavedTheme } from './composables/useTheme'
 import { i18n } from './i18n'
 import router from './router'
+import { startAudienceMeasurement } from './telemetry/audience'
+import { startErrorMonitoring } from './telemetry/errorMonitoring'
 
 applySavedTheme()
 
-createApp(App).use(i18n).use(router).mount('#app')
+const app = createApp(App).use(i18n).use(router)
+startAudienceMeasurement(router)
+// the error monitoring hooks into the app before it mounts; without a DSN it resolves at once
+void startErrorMonitoring(app, router).finally(() => app.mount('#app'))

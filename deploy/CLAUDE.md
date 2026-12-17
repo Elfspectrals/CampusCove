@@ -6,7 +6,7 @@ This file covers `deploy/`, `docker/`, `docker-compose*.yml`, the `Makefile`, ev
 
 | Environment | What runs | Entry |
 |---|---|---|
-| Local dev | `docker-compose.yml`: front 5173, API 8000, socket 3000, PostgreSQL 5432, a test database, LiveKit 7880, optional Stripe CLI | `make up` |
+| Local dev | `docker-compose.yml`: front 5173, API 8000, socket 3000, PostgreSQL 5432, a test database, LiveKit 7880, optional Stripe CLI, optional GlitchTip 8010 and Umami 3010 | `make up`, `make telemetry-up` |
 | Hosted production | Front on Vercel, API and socket on Heroku, Heroku Scheduler for the timed commands | `front/vercel.json`, `backend/Procfile` |
 | Self-hosted production | `docker-compose.prod.yml`: Caddy, migrate, backend (PHP-FPM), scheduler, socket, PostgreSQL | `make prod-up` |
 
@@ -39,6 +39,7 @@ This file covers `deploy/`, `docker/`, `docker-compose*.yml`, the `Makefile`, ev
 - **Heroku Scheduler jobs.** `housing:collect-taxes` every 10 minutes, `accounts:purge-inactive` every day at 04:00 UTC, `model:prune` for `SecurityEvent` and `IpReputation` every day, `security:sync-cloudflare` every 10 minutes once Cloudflare is set up.
 - **Voice needs a server with UDP (2026-11-12).** LiveKit is self-hosted: Docker in dev, a VPS with UDP and TURN in production. Heroku has no UDP. Still to do. Contract: `docs/VOICE.md`.
 - **Cloudflare goes in front of the API and the socket (2026-11-04).** Bans are pushed to Cloudflare IP Access Rules. The code works with and without Cloudflare (`CLOUDFLARE_ENFORCE_ORIGIN`) until a domain is live.
+- **Telemetry is local only for now (2026-12-17).** GlitchTip and Umami run in the `telemetry` profile, never started by `make up`. Production is not set up: hosting, CSP and variables go to both paths in one change (`docs/TELEMETRY.md` §5).
 - **Gems use Stripe test mode only.** `GEMS_CHECKOUT_MODE=off` by default; production keys are refused. The Stripe CLI runs in Docker and is never started by `make up`. Details: `docs/STRIPE.md`.
 - **Caching.** Hashed `.js`, `.css` and `.wasm` files are immutable for a year; HTML and app routes are `no-cache`.
 - **Server access.** A non-admin `deploy` user in the `docker` group, SSH by key, root login off. Deploy from a Docker context over SSH.
@@ -67,5 +68,5 @@ This file covers `deploy/`, `docker/`, `docker-compose*.yml`, the `Makefile`, ev
 
 ## Docs, agents
 
-- `README.md` (Production), `docs/STRIPE.md`, `docs/RGPD.md`, `docs/VOICE.md`.
+- `README.md` (Production), `docs/STRIPE.md`, `docs/RGPD.md`, `docs/VOICE.md`, `docs/TELEMETRY.md`.
 - Agent: `red-team` for anything that touches auth, billing, headers or the network edge.

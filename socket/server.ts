@@ -1,5 +1,7 @@
 // Colyseus realtime server: a single 'city' room (town + house / work building interiors).
 // Economy, ownership and inventory stay authoritative in the Laravel API (src/backend.js).
+// First import: error reports are set up before anything else loads.
+import './src/instrument.ts'
 import { Server, WebSocketTransport } from 'colyseus'
 import { CITY_MAX_PLAYERS, LIVEKIT, PORT } from './src/config.ts'
 import { CityRoom } from './src/CityRoom.ts'
