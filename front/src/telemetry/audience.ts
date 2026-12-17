@@ -9,6 +9,7 @@
  */
 import type { Router } from 'vue-router'
 import { hasConsented, whenConsented } from '../privacy/consent'
+import { watchPageViews } from './pageViews'
 
 const SCRIPT_URL = import.meta.env?.VITE_UMAMI_SCRIPT_URL || ''
 const WEBSITE_ID = import.meta.env?.VITE_UMAMI_WEBSITE_ID || ''
@@ -54,19 +55,19 @@ function trackPage(path: string): void {
 
 export function startAudienceMeasurement(router: Router): void {
   if (!SCRIPT_URL || !WEBSITE_ID) return
-  whenConsented('analytics', () => {
-    if (document.querySelector('script[data-website-id]')) return
-    const script = document.createElement('script')
-    script.defer = true
-    script.src = SCRIPT_URL
-    script.dataset.websiteId = WEBSITE_ID
-    script.dataset.autoTrack = 'false'
-    script.onload = () => trackPage(router.currentRoute.value.path)
-    document.head.appendChild(script)
+  const loaded = new Promise<void>((resolve) => {
+    whenConsented('analytics', () => {
+      if (document.querySelector('script[data-website-id]')) return
+      const script = document.createElement('script')
+      script.defer = true
+      script.src = SCRIPT_URL
+      script.dataset.websiteId = WEBSITE_ID
+      script.dataset.autoTrack = 'false'
+      script.onload = () => resolve()
+      document.head.appendChild(script)
+    })
   })
-  router.afterEach((to, from) => {
-    if (to.path !== from.path) trackPage(to.path)
-  })
+  watchPageViews(router, loaded, trackPage)
 }
 
 /** Records one journey step. Does nothing without consent, without Umami, or when an ad blocker stopped its script. */

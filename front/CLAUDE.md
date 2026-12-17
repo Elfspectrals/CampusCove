@@ -22,7 +22,7 @@ Before touching `front/scripts/**` or `front/public/assets/**`, read `map-src/CL
 | `src/i18n/messages.ts` | Every user-facing string, English and French |
 | `src/seo/pages.ts` | Every indexable page |
 | `vercel.json`, `vite.config.ts` | Hosting routes and headers, build |
-| `src/telemetry/` | Error reports (`errorMonitoring.ts`, GlitchTip), audience events (`audience.ts`, Umami, `trackEvent`), the privacy filter of both (`scrub.ts`) |
+| `src/telemetry/` | Error reports (`errorMonitoring.ts`, GlitchTip), audience events (`audience.ts`, Umami, `trackEvent`), which page counts as a page view (`pageViews.ts`), the privacy filter of both (`scrub.ts`) |
 
 ## Rules: game (Three.js + Vue HUD)
 
