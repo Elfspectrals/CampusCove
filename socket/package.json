@@ -9,6 +9,9 @@
     "test": "tsx --test src/*.test.ts src/sports/*.test.ts",
     "typecheck": "tsc"
   },
+  "engines": {
+    "node": "26.x"
+  },
   "dependencies": {
     "@colyseus/schema": "^4.0.20",
     "colyseus": "^0.17.10",

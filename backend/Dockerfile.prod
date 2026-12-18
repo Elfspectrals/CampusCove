@@ -1,19 +1,20 @@
 # Production image: PHP-FPM only (Caddy serves HTTP and talks FastCGI to port 9000).
 # Code and vendor are baked in, nothing is installed at boot, and it runs as www-data.
 
-FROM composer:2 AS vendor
+FROM composer:2.11 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-interaction --ignore-platform-reqs
 COPY . .
 RUN composer dump-autoload --optimize --no-dev --no-scripts
 
-FROM php:8.3-fpm-alpine
+# OPcache is part of PHP since 8.5: it is not installed as an extension.
+FROM php:8.5-fpm-alpine
 
 RUN apk add --no-cache libpq icu-libs libzip libpng libjpeg-turbo fcgi \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS libpq-dev icu-dev libzip-dev libpng-dev libjpeg-turbo-dev \
     && docker-php-ext-configure gd --with-jpeg \
-    && docker-php-ext-install -j$(nproc) pdo_pgsql bcmath intl zip opcache gd \
+    && docker-php-ext-install -j$(nproc) pdo_pgsql bcmath intl zip gd \
     && apk del .build-deps \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 

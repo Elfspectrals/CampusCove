@@ -1,7 +1,8 @@
 # Production stack. Only Caddy publishes ports (80/443); everything else stays on the internal network.
 #   cp .env.prod.example .env.prod   (then fill it in)
-#   make prod-up
-# Remote server: same command through a Docker context, e.g. DOCKER_CONTEXT=cc make prod-up
+# Server: deployed by .github/workflows/deploy.yml, which pushes the images to GHCR and starts them
+# over SSH (images named by CAMPUSCOVE_IMAGE_PREFIX and CAMPUSCOVE_IMAGE_TAG in release.env).
+# Local try of the production stack: make prod-up (builds the images here).
 
 name: campuscove-prod
 
@@ -9,7 +10,7 @@ x-backend: &backend
   build:
     context: ./backend
     dockerfile: Dockerfile.prod
-  image: campuscove-backend:prod
+  image: ${CAMPUSCOVE_IMAGE_PREFIX:-campuscove}-backend:${CAMPUSCOVE_IMAGE_TAG:-prod}
   environment:
     APP_NAME: CampusCove
     APP_ENV: production
@@ -60,7 +61,7 @@ services:
         deploy: ./deploy
       args:
         VITE_SITE_URL: https://${DOMAIN}
-    image: campuscove-caddy:prod
+    image: ${CAMPUSCOVE_IMAGE_PREFIX:-campuscove}-caddy:${CAMPUSCOVE_IMAGE_TAG:-prod}
     environment:
       DOMAIN: ${DOMAIN}
     ports:
@@ -106,7 +107,7 @@ services:
       dockerfile: Dockerfile.prod
       additional_contexts:
         world: ./front/public/assets
-    image: campuscove-socket:prod
+    image: ${CAMPUSCOVE_IMAGE_PREFIX:-campuscove}-socket:${CAMPUSCOVE_IMAGE_TAG:-prod}
     environment:
       # Caddy's internal listener: PHP-FPM speaks FastCGI, not HTTP.
       BACKEND_API_URL: http://caddy:8080/api
@@ -117,14 +118,16 @@ services:
       - caddy
     restart: unless-stopped
 
+  # Postgres 18+ keeps its data under /var/lib/postgresql/<major>/docker: mount the parent.
+  # A new major gets a new volume; deploy.yml copies the old one into it once.
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_DB: campus_cove
       POSTGRES_USER: campuscove
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres19_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U campuscove -d campus_cove"]
       interval: 5s
@@ -133,7 +136,7 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres_data:
+  postgres19_data:
   backend_storage:
   caddy_data:
   caddy_config:

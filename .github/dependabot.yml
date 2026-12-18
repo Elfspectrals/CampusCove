@@ -1,0 +1,44 @@
+# Keeps versions current: one grouped pull request per ecosystem and folder each week, checked by CI.
+# Actions stay pinned by commit SHA (Dependabot updates the SHA and the version comment together).
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directories: [/backend, /socket, /front]
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ['*']
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      compose-images:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directories: [/front, /socket]
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: composer
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

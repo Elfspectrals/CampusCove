@@ -1,0 +1,102 @@
+# Pull requests, and the first job of deploy.yml. Jobs run in parallel.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '26'
+  PHP_VERSION: '8.5'
+
+jobs:
+  front:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: front } }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:unit
+      - run: npm run build
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: front-dist
+          path: front/dist
+          retention-days: 7
+
+  socket:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: socket } }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: socket/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: secret, POSTGRES_DB: campus_cove_test }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: shivammathur/setup-php@2.41.0
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: pdo_pgsql, bcmath, intl, zip, gd
+          coverage: none
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ env.PHP_VERSION }}-${{ hashFiles('backend/composer.lock') }}
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test --log-junit junit.xml
+        env: { DB_HOST: 127.0.0.1 }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: backend-tests
+          path: backend/junit.xml
+          retention-days: 7
+
+  images:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        image: [backend, socket, caddy]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ matrix.image == 'caddy' && 'front' || matrix.image }}
+          file: ${{ matrix.image == 'caddy' && 'front' || matrix.image }}/Dockerfile.prod
+          build-contexts: |
+            deploy=deploy
+            world=front/public/assets
+          build-args: VITE_SITE_URL=https://campuscove.localhost
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

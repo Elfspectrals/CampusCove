@@ -1,0 +1,157 @@
+# Push to main: CI, then the server (GHCR + SSH), Heroku and Vercel.
+# Each target runs only if its variables are set. Rollback: run this workflow on an older commit.
+# Variables: VPS_HOST, VPS_USER, VPS_PATH, DOMAIN, HEROKU_API_APP, HEROKU_SOCKET_APP, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+# Secrets:   VPS_SSH_KEY, VPS_SSH_KNOWN_HOSTS, HEROKU_API_KEY, VERCEL_TOKEN
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    if: vars.VPS_HOST != ''
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, packages: write }
+    strategy:
+      matrix:
+        image: [backend, socket, caddy]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/campuscove-${{ matrix.image }}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ matrix.image == 'caddy' && 'front' || matrix.image }}
+          file: ${{ matrix.image == 'caddy' && 'front' || matrix.image }}/Dockerfile.prod
+          build-contexts: |
+            deploy=deploy
+            world=front/public/assets
+          build-args: VITE_SITE_URL=https://${{ vars.DOMAIN }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }},${{ env.IMAGE }}:latest
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  vps:
+    needs: images
+    runs-on: ubuntu-24.04
+    environment: { name: production-server, url: 'https://${{ vars.DOMAIN }}' }
+    permissions: { contents: read, packages: read }
+    env:
+      VPS: ${{ vars.VPS_USER }}@${{ vars.VPS_HOST }}
+      DIR: ${{ vars.VPS_PATH }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { sparse-checkout: docker-compose.prod.yml, sparse-checkout-cone-mode: false }
+
+      - name: SSH (pinned host key)
+        env: { KEY: '${{ secrets.VPS_SSH_KEY }}', HOSTS: '${{ secrets.VPS_SSH_KNOWN_HOSTS }}' }
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && printf '%s\n' "$HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
+          printf 'Host *\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n' > ~/.ssh/config
+
+      - name: Send compose file and release
+        env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          # shellcheck disable=SC2029
+          ssh "$VPS" "test -f '$DIR/.env.prod'" || { echo "::error::$DIR/.env.prod missing"; exit 1; }
+          scp docker-compose.prod.yml "$VPS:$DIR/"
+          # shellcheck disable=SC2029
+          ssh "$VPS" "cd '$DIR' && printf 'CAMPUSCOVE_IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/campuscove\nCAMPUSCOVE_IMAGE_TAG=$GITHUB_SHA\n' > release.env"
+          # shellcheck disable=SC2029
+          printf '%s' "$TOKEN" | ssh "$VPS" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+
+      # Runs once: copies the Postgres 16 volume into the Postgres 19 one (old volume kept as backup).
+      - name: Pull, upgrade Postgres if needed, start
+        run: |
+          # shellcheck disable=SC2029
+          ssh "$VPS" "cd '$DIR' && sh -seu" <<'REMOTE'
+          c="docker compose --env-file .env.prod --env-file release.env -f docker-compose.prod.yml"
+          $c pull --quiet
+
+          old=campuscove-prod_postgres_data new=campuscove-prod_postgres19_data
+          if docker volume inspect "$old" >/dev/null 2>&1 && ! docker volume inspect "$new" >/dev/null 2>&1; then
+            $c down
+            docker run -d --name pg16 -v "$old:/var/lib/postgresql/data" postgres:16-alpine >/dev/null
+            until docker exec pg16 pg_isready -U campuscove >/dev/null 2>&1; do sleep 1; done
+            mkdir -p backups && dump=backups/pg16-$(date +%F-%H%M).dump
+            docker exec pg16 pg_dump -U campuscove -d campus_cove -Fc > "$dump"
+            docker rm -f pg16 >/dev/null
+            $c up -d --wait postgres
+            $c exec -T postgres pg_restore -U campuscove -d campus_cove --no-owner --exit-on-error < "$dump"
+          fi
+
+          $c up -d --no-build --remove-orphans
+          for i in $(seq 60); do
+            [ "$($c ps backend --format '{{.Health}}')" = healthy ] && { $c ps; exit 0; }
+            sleep 2
+          done
+          $c logs --tail 80 migrate backend
+          exit 1
+          REMOTE
+
+      - name: Clean up
+        if: always()
+        run: |
+          ssh "$VPS" "docker logout ghcr.io; docker image prune -af --filter until=72h >/dev/null" || true
+          rm -f ~/.ssh/id_deploy
+
+  heroku:
+    needs: ci
+    if: vars.HEROKU_API_APP != '' || vars.HEROKU_SOCKET_APP != ''
+    runs-on: ubuntu-24.04
+    environment: production-heroku
+    strategy:
+      matrix:
+        include:
+          - { dir: backend, app: HEROKU_API_APP }
+          - { dir: socket, app: HEROKU_SOCKET_APP }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # Heroku gets only this folder, as one fresh commit; the push fails if the build or release fails.
+      - env:
+          APP: ${{ vars[matrix.app] }}
+          KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          [ -n "$APP" ] || { echo "::notice::${{ matrix.app }} not set"; exit 0; }
+          work=$(mktemp -d) && git archive HEAD ${{ matrix.dir }} | tar -x -C "$work" --strip-components=1
+          cd "$work" && git init -q -b main && git add -A
+          git -c user.name=deploy -c user.email=deploy@campuscove.invalid commit -qm "Deploy $GITHUB_SHA"
+          git push --force "https://heroku:$KEY@git.heroku.com/$APP.git" HEAD:main
+
+  vercel:
+    needs: [ci, heroku]
+    if: ${{ !cancelled() && !failure() && vars.VERCEL_PROJECT_ID != '' }}
+    runs-on: ubuntu-24.04
+    environment: production-vercel
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      T: --token=${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with: { node-version: '26', cache: npm, cache-dependency-path: front/package-lock.json }
+      - run: npx --yes vercel@69.5.0 pull --yes --environment=production "$T"
+      - run: npx --yes vercel@69.5.0 build --prod "$T"
+      - run: npx --yes vercel@69.5.0 deploy --prebuilt --prod "$T"

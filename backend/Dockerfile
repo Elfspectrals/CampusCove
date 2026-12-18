@@ -1,4 +1,4 @@
-FROM php:8.3-cli-alpine
+FROM php:8.5-cli-alpine
 
 RUN apk add --no-cache \
     libpq-dev \
@@ -12,10 +12,10 @@ RUN apk add --no-cache \
     $PHPIZE_DEPS \
     && docker-php-ext-configure pdo_pgsql \
     && docker-php-ext-configure gd --with-jpeg \
-    && docker-php-ext-install -j$(nproc) pdo_pgsql pdo_mysql bcmath intl zip opcache gd \
+    && docker-php-ext-install -j$(nproc) pdo_pgsql pdo_mysql bcmath intl zip gd \
     && apk del $PHPIZE_DEPS
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 

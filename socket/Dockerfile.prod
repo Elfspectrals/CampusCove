@@ -2,7 +2,7 @@
 # world.manifest.json comes from the `world` build context (front/public/assets) so the socket
 # always ships the same world as the front of the same release.
 
-FROM node:20-alpine
+FROM node:26-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
