@@ -1,0 +1,45 @@
+# Isolated stack for the Playwright tests: own project name, containers, volumes, database and ports, so it runs
+# beside `make up` or any other project. Use it through the npm scripts of e2e/package.json.
+name: campuscove-e2e
+
+services:
+  socket:
+    container_name: campuscove-e2e-socket
+    ports: !override
+      - "3100:3000"
+    environment:
+      LIVEKIT_URL: ws://localhost:7980
+
+  postgres:
+    container_name: campuscove-e2e-db
+    ports: !override []
+
+  postgres-test-db:
+    container_name: campuscove-e2e-test-db-init
+
+  backend:
+    container_name: campuscove-e2e-backend
+    environment:
+      APP_URL: http://localhost:8100
+      FRONTEND_URL: http://localhost:5273
+      CORS_ALLOWED_ORIGINS: http://localhost:5273,http://127.0.0.1:5273
+      GEMS_CHECKOUT_MODE: "off"
+      STRIPE_SECRET_KEY: ""
+      STRIPE_WEBHOOK_SECRET: ""
+    ports: !override
+      - "8100:8000"
+    # --no-reload: otherwise `artisan serve` drops the variables above in favour of backend/.env (CORS refused)
+    command: sh -c "composer install --no-interaction && php artisan migrate --force && php artisan db:seed --class=ShopSeeder --force && php artisan db:seed --class=HousingUnitSeeder --force && php artisan serve --no-reload --host=0.0.0.0 --port=8000"
+
+  livekit:
+    container_name: campuscove-e2e-livekit
+    ports: !override
+      - "7980:7880"
+
+  front:
+    container_name: campuscove-e2e-front
+    environment:
+      VITE_API_URL: http://localhost:8100/api
+      VITE_SOCKET_URL: http://localhost:3100
+    ports: !override
+      - "5273:5173"
