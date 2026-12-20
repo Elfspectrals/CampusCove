@@ -1,8 +1,10 @@
 import { expect, test as setup } from '@playwright/test'
 import { API_URL, PLAYER_ONE, PLAYER_TWO } from './accounts'
+import { spendAuth } from './helpers/budget'
 
 for (const player of [PLAYER_ONE, PLAYER_TWO]) {
   setup(`sign in ${player.email}`, async ({ page, request }) => {
+    await spendAuth()
     const response = await request.post(`${API_URL}/login`, {
       headers: { Accept: 'application/json' },
       data: { email: player.email, password: player.password },

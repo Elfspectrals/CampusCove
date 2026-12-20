@@ -68,3 +68,9 @@ map-src/*
 map-src/CampusCove/*
 !map-src/CampusCove/*.py
 !map-src/CampusCove/bus_route.json
+
+# --- Browser tests (Playwright): saved sessions hold tokens ---
+.auth/
+.playwright-mcp/
+test-results/
+playwright-report/
