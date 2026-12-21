@@ -52,6 +52,8 @@ export const legalEn: LegalDocs = {
           'Real-time position and actions: shared with players in the same zone during play, not kept after the session (contract).',
           'Reports and sanctions: report content, players involved, moderation decision — community safety (legitimate interest, art. 6.1.f).',
           'Hosting technical logs (IP address, date, requested page): security and abuse prevention (legitimate interest). Referrals never use IP addresses.',
+          'Error reports: when the site, the game server or the API hits an error, a report (error message, page without its URL parameters, browser and system versions, steps that led to it, loading times) is sent to our error-monitoring service, GlitchTip, which we host ourselves. It holds no e-mail, username, IP address or typed text — to find and fix bugs (legitimate interest, art. 6.1.f).',
+          'Audience measurement, only if you accept it: pages visited (without their URL parameters), referring site, browser, system, screen size, language, country, and the main game steps (sign-up, character created, game loaded and its loading time, gem checkout started) — with Umami, which we host ourselves, without cookies and without keeping your IP address — to understand how the site is used and improve it (consent, art. 6.1.a).',
           'Purchases (if enabled): transaction history and invoices — accounting obligations (legal obligation). Card data is handled only by the payment provider, never by us.',
           'Gem shop demo (Stripe test mode, no money charged): order reference, pack, simulated amount, date, status of the test payment and of simulated refunds and disputes, Stripe test references — to credit the gems in the game (contract). Nothing about you (e-mail, name) is sent to Stripe; we keep no IP address and no copy of Stripe’s messages.',
         ],
@@ -60,7 +62,7 @@ export const legalEn: LegalDocs = {
         heading: 'What we do not do',
         items: [
           'No advertising, no ad profiling, no data selling.',
-          'No analytics or social-media tracker is set at this time.',
+          'No social-media tracker, and no audience measurement without your consent.',
           'No automated decision with legal effects (GDPR art. 22).',
         ],
       },
@@ -76,12 +78,14 @@ export const legalEn: LegalDocs = {
           'Reports: deleted 1 year after the decision; a report’s text is erased as soon as its author deletes their account. Sanctions: their duration.',
           'Accounting records: 10 years.',
           'Technical logs: 12 months at most.',
+          'Error reports: 30 days.',
+          'Audience measurement: 25 months at most.',
         ],
       },
       {
         heading: 'Recipients and processors',
         paragraphs: ['Your data is only accessible to the publisher and its technical processors, bound by contract (GDPR art. 28):'],
-        items: [...hosts, `E-mail delivery: ${SITE.mailProvider}.`, `Demo payment page (gem shop, test mode only): ${SITE.paymentProvider}. Only an order reference is sent to it; what you type on its test page falls under its own privacy policy.`, 'Fonts: self-hosted, no request is sent to Google.', 'Other players see your username, appearance, in-game position and your home if you invite them.'],
+        items: [...hosts, `E-mail delivery: ${SITE.mailProvider}.`, `Demo payment page (gem shop, test mode only): ${SITE.paymentProvider}. Only an order reference is sent to it; what you type on its test page falls under its own privacy policy.`, 'Fonts: self-hosted, no request is sent to Google.', 'Error monitoring and audience measurement: GlitchTip and Umami, hosted by us; nothing is sent to their makers.', 'Other players see your username, appearance, in-game position and your home if you invite them.'],
       },
       {
         heading: 'Transfers outside the EU',
@@ -120,7 +124,7 @@ export const legalEn: LegalDocs = {
         heading: 'Our approach',
         paragraphs: [
           `${SITE.name} uses no advertising, analytics or social-media cookie. We only use your browser’s local storage for purposes strictly necessary to the service you request; these are exempt from consent (ePrivacy directive art. 5(3), CNIL guidelines).`,
-          'If a tracker requiring consent is ever added, a banner will let you accept or refuse it just as easily, before anything is stored, and you can change your mind at any time with the “Manage cookies” link in the footer.',
+          'Audience measurement (Umami, hosted by us) sets no cookie and writes nothing in your browser. It is still loaded only after you agree, in a banner where refusing is as easy as accepting, and you can change your mind at any time with the “Manage cookies” link in the footer: it stops at once.',
         ],
       },
       {
@@ -133,6 +137,12 @@ export const legalEn: LegalDocs = {
           'cc_graphics_quality, cc_graphics_overrides, cc.options, cc.reducedEffects, cc.comfort, cc.voice, cc.voiceMuted, cc.voiceVolumes — game graphics, mouse, sound, accessibility and voice chat settings, players you muted or turned up or down — until cleared.',
           'cc_keybindings — your custom keys (Settings) — until deleted or reset to default.',
           'campus_cove_admin_mode, cc.admin.worldPlanner.v1 — admin tools (admin accounts only).',
+        ],
+      },
+      {
+        heading: 'Error monitoring',
+        paragraphs: [
+          'The error-monitoring script (GlitchTip, hosted by us) writes nothing in your browser. It only sends a report, with nothing that identifies you, when an error occurs or to measure a loading time (see the privacy policy).',
         ],
       },
       {

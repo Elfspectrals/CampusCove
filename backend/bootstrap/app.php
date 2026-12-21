@@ -14,6 +14,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Http\Request;
+use Sentry\Laravel\Integration;
 use Symfony\Component\HttpFoundation\Response;
 
 $defaultAllowedOrigins = [
@@ -65,6 +66,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) use ($allowedOrigins): void {
+        // unhandled exceptions go to GlitchTip when SENTRY_LARAVEL_DSN is set (config/sentry.php)
+        Integration::handles($exceptions);
         $exceptions->respond(function (Response $response) use ($allowedOrigins): Response {
             if (request()->is('api/*') && request()->header('Origin')) {
                 $origin = request()->header('Origin');

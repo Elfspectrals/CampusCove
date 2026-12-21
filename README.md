@@ -47,6 +47,17 @@ make up-build
 
 `CURRENCY` : `coins` ou `premium`. Relog après `set-admin`.
 
+## Télémétrie — erreurs et audience (facultatif)
+
+GlitchTip (suivi des erreurs, protocole Sentry) et Umami (mesure d'audience, sans cookie, après consentement), auto-hébergés, en local :
+
+```bash
+make telemetry-up     # la stack + GlitchTip http://localhost:8010 + Umami http://localhost:3010
+make telemetry-down   # arrête GlitchTip et Umami seuls
+```
+
+Sans DSN dans le `.env` racine, les SDK restent éteints. Configuration (projets GlitchTip, DSN, site Umami), données envoyées et filtres de confidentialité : [docs/TELEMETRY.md](docs/TELEMETRY.md).
+
 ## Stripe — boutique de gems (facultatif)
 
 Paiements simulés avec les cartes de test Stripe : **aucun argent n'est débité**. Les gems sont réellement crédités dans le portefeuille premium du jeu. Les clés de production sont refusées partout. Sans configuration Stripe, `make up` lance le jeu normalement ; seule la boutique de gems est désactivée (`GEMS_CHECKOUT_MODE=off` par défaut).

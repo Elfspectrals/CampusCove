@@ -25,6 +25,9 @@ services:
       LIVEKIT_API_URL: http://livekit:7880
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: secret
+      # Error reports to GlitchTip (profile `telemetry`, docs/TELEMETRY.md); empty = off. A server DSN uses glitchtip:8000.
+      SENTRY_DSN: ${SOCKET_SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: development
     depends_on:
       postgres:
         condition: service_healthy
@@ -81,6 +84,10 @@ services:
       GEMS_CHECKOUT_MODE: ${GEMS_CHECKOUT_MODE:-off}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Error reports and traces to GlitchTip (profile `telemetry`, docs/TELEMETRY.md); empty = off. A server DSN uses glitchtip:8000.
+      SENTRY_LARAVEL_DSN: ${BACKEND_SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: development
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-1.0}
       DB_CONNECTION: pgsql
       DB_HOST: postgres
       DB_PORT: 5432
@@ -114,6 +121,13 @@ services:
     environment:
       VITE_API_URL: http://localhost:8000/api
       VITE_SOCKET_URL: http://localhost:3000
+      # Error reports (GlitchTip) and audience measurement (Umami), profile `telemetry`, docs/TELEMETRY.md; empty = off.
+      # The browser DSN is the one GlitchTip shows (localhost:${GLITCHTIP_PORT}).
+      VITE_SENTRY_DSN: ${FRONT_SENTRY_DSN:-}
+      VITE_SENTRY_ENVIRONMENT: development
+      VITE_SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-1.0}
+      VITE_UMAMI_SCRIPT_URL: http://localhost:${UMAMI_PORT:-3010}/script.js
+      VITE_UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
       REALTIME_SHARED_SECRET: ${REALTIME_SHARED_SECRET:-campuscove-dev-realtime-secret}
       REALTIME_INTERNAL_URL: http://socket:3000
       # Docker on Windows sends no file events through the bind mount: poll (vite.config.ts), so pulled files are served
@@ -147,9 +161,66 @@ services:
       - backend
     restart: "no"
 
+  # Optional (profile `telemetry`, never started by `make up`): self-hosted error monitoring and audience measurement.
+  # `make telemetry-up` / `make telemetry-down`; setup and the DSNs to copy: docs/TELEMETRY.md.
+  # GlitchTip (Sentry protocol) runs web and worker in one container and queues its tasks in PostgreSQL, no Redis.
+  # Umami sets no cookie; the front loads it only after consent. Neither phones home (DISABLE_TELEMETRY).
+  telemetry-postgres:
+    image: postgres:16-alpine
+    profiles: ["telemetry"]
+    container_name: campuscove-telemetry-db
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: telemetry
+      POSTGRES_PASSWORD: ${TELEMETRY_DB_PASSWORD:-campuscove-dev-telemetry}
+    volumes:
+      - telemetry_postgres_data:/var/lib/postgresql/data
+      - ./docker/telemetry/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telemetry -d glitchtip"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  glitchtip:
+    image: glitchtip/glitchtip:6.2.0
+    profiles: ["telemetry"]
+    container_name: campuscove-glitchtip
+    command: ./bin/run-all-in-one.sh
+    environment:
+      DATABASE_URL: postgres://telemetry:${TELEMETRY_DB_PASSWORD:-campuscove-dev-telemetry}@telemetry-postgres:5432/glitchtip
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-campuscove-dev-glitchtip-secret}
+      # the address shown in DSNs, as the browser reaches it
+      GLITCHTIP_DOMAIN: http://localhost:${GLITCHTIP_PORT:-8010}
+      # empty: tasks queue in PostgreSQL, no Redis container
+      VALKEY_URL: ""
+      # reports are deleted after 30 days (privacy policy)
+      GLITCHTIP_MAX_EVENT_LIFE_DAYS: 30
+    ports:
+      - "${GLITCHTIP_PORT:-8010}:8000"
+    depends_on:
+      telemetry-postgres:
+        condition: service_healthy
+
+  umami:
+    image: ghcr.io/umami-software/umami:3.2.0
+    profiles: ["telemetry"]
+    container_name: campuscove-umami
+    environment:
+      DATABASE_URL: postgres://telemetry:${TELEMETRY_DB_PASSWORD:-campuscove-dev-telemetry}@telemetry-postgres:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:-campuscove-dev-umami-secret}
+      DISABLE_TELEMETRY: 1
+      DISABLE_UPDATES: 1
+    ports:
+      - "${UMAMI_PORT:-3010}:3000"
+    depends_on:
+      telemetry-postgres:
+        condition: service_healthy
+
 # Named volumes persist across `docker compose down` (avoid `docker compose down -v` or data is removed)
 volumes:
   postgres_data:      # DB data – survives down/up
   backend_vendor:     # Composer packages – survives down/up
   front_node_modules: # npm packages – survives down/up
   socket_node_modules: # npm packages – survives down/up
+  telemetry_postgres_data: # GlitchTip and Umami data (profile telemetry)

@@ -28,8 +28,8 @@ up: front-install socket-install ## Start the stack (front 5173, api 8000, socke
 up-build: front-install socket-install ## Start the stack, rebuilding images
 	$(COMPOSE) up -d --build
 
-down: ## Stop the stack (keeps volumes), the optional Stripe CLI relay included
-	$(COMPOSE) --profile stripe down
+down: ## Stop the stack (keeps volumes), the optional Stripe CLI relay and telemetry included
+	$(COMPOSE) --profile stripe --profile telemetry down
 
 logs: ## Tail Docker logs
 	$(COMPOSE) logs -f
@@ -181,6 +181,23 @@ texture-test: ## * Tests of the make texture seamless wrap and texture library f
 	$(AI_IMAGE_PYTHON) map-src/CampusCove/test_make_texture.py
 	$(AI_IMAGE_PYTHON) map-src/CampusCove/test_texture_parts.py
 
+
+# --- telemetry (GlitchTip error monitoring + Umami audience, docs/TELEMETRY.md) ---
+# Profile telemetry: GlitchTip on $(GLITCHTIP_PORT), Umami on $(UMAMI_PORT). The DSNs and the Umami site id go in $(ENV_FILE).
+
+TELEMETRY := $(COMPOSE) --profile telemetry
+GLITCHTIP_PORT ?= 8010
+UMAMI_PORT ?= 3010
+
+telemetry-up: front-install socket-install ## Start the stack with GlitchTip (localhost:8010) and Umami (localhost:3010)
+	$(TELEMETRY) up -d --build
+	@echo "GlitchTip: http://localhost:$(GLITCHTIP_PORT)  Umami: http://localhost:$(UMAMI_PORT)  (setup: docs/TELEMETRY.md)"
+
+telemetry-logs: ## Follow the GlitchTip and Umami logs
+	$(TELEMETRY) logs -f glitchtip umami
+
+telemetry-down: ## Stop GlitchTip and Umami only (the game keeps running; reports are then dropped)
+	$(TELEMETRY) stop glitchtip umami telemetry-postgres
 
 # --- gem shop demo (Stripe TEST MODE only, docs/STRIPE.md) ---
 # Stripe CLI in Docker (service stripe-cli, profile stripe): needs STRIPE_SECRET_KEY=sk_test_... in $(ENV_FILE),

@@ -38,6 +38,9 @@
         <server name="REALTIME_INTERNAL_URL" value="" force="true"/>
         <server name="ABUSEIPDB_API_KEY" value="" force="true"/>
         <server name="CLOUDFLARE_API_TOKEN" value="" force="true"/>
+        <!-- never the dev stack's GlitchTip: test exceptions and requests are not reports -->
+        <server name="SENTRY_LARAVEL_DSN" value="" force="true"/>
+        <server name="SENTRY_DSN" value="" force="true"/>
         <server name="CLOUDFLARE_ZONE_ID" value="" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

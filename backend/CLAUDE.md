@@ -44,6 +44,7 @@ Each line is a standing constraint. The full story and status are in `roadmap.md
 - **Seized houses go to auction (2026-11-13).** Furniture and chest become one `storage_lots` row instead of being deleted. Contract: `docs/STORAGE_AUCTION.md`.
 - **Gems use Stripe test mode only.** `GEMS_CHECKOUT_MODE` is `off` by default; production keys are refused everywhere. Details: `docs/STRIPE.md`.
 - **Welcome bonus is not tied to email verification (2026-11-07).** There is no verification flow.
+- **Error reports (2026-12-17).** `config/sentry.php` and `App\Support\TelemetryScrubber`: headers by allowlist (`SAFE_HEADERS`), no body, query string, user, function argument or Artisan argument. `ApiRejectedException` is a refusal, not an error, so it is never reported. PHPUnit sends nothing. In the dev container, `docker-entrypoint.sh` copies `SENTRY_*` into `.env`, since `php artisan serve` does not pass the container env to the web server. Contract: `docs/TELEMETRY.md`.
 - **Client IP.** Behind Cloudflare the IP comes from `CF-Connecting-IP` only when the origin secret matches; otherwise from the last `X-Forwarded-For` hop (`app/Support/ClientOrigin.php`). The code works with and without Cloudflare.
 
 ## Never do
@@ -56,6 +57,7 @@ Each line is a standing constraint. The full story and status are in `roadmap.md
 - Never add a coin source without a limit (cooldown, duration, stack or daily cap).
 - Never pay a player with coins another player lost to a fine or a tax.
 - Never weaken or delete a test to make the suite pass.
+- Never add a header that carries a secret, a token or an IP to `TelemetryScrubber::SAFE_HEADERS`.
 
 ## Docs, skills, agents
 
